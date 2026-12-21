@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tarotnotekr.github.io/schemas/followup.schema.json",
+  "title": "TarotNoteFollowUp",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["headline", "answer", "card_echo", "next_step", "closing_question"],
+  "properties": {
+    "headline": { "type": "string", "minLength": 8, "maxLength": 40 },
+    "answer": { "type": "string", "minLength": 100, "maxLength": 500 },
+    "card_echo": { "type": "string", "minLength": 20, "maxLength": 240 },
+    "next_step": { "type": "string", "minLength": 15, "maxLength": 110 },
+    "closing_question": { "type": "string", "minLength": 10, "maxLength": 80 }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tarotnotekr.github.io/schemas/deep-reading.schema.json",
+  "title": "TarotNoteDeepReading",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "headline",
+    "pattern",
+    "blind_spot",
+    "connection_story",
+    "next_action",
+    "watch_out",
+    "suggested_followups"
+  ],
+  "properties": {
+    "headline": { "type": "string", "minLength": 8, "maxLength": 40 },
+    "pattern": { "type": "string", "minLength": 60, "maxLength": 320 },
+    "blind_spot": { "type": "string", "minLength": 50, "maxLength": 280 },
+    "connection_story": { "type": "string", "minLength": 80, "maxLength": 380 },
+    "next_action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "steps", "card_basis"],
+      "properties": {
+        "title": { "type": "string", "minLength": 15, "maxLength": 90 },
+        "steps": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": { "type": "string", "minLength": 8, "maxLength": 90 }
+        },
+        "card_basis": { "type": "string", "minLength": 10, "maxLength": 140 }
+      }
+    },
+    "watch_out": { "type": "string", "minLength": 20, "maxLength": 220 },
+    "suggested_followups": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "string", "minLength": 8, "maxLength": 40 }
+    }
+  }
+}

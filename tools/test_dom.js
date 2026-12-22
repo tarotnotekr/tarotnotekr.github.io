@@ -62,6 +62,27 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(!bodyText.includes('유료 운영 여부는 아직'), 'no pending-paid wording');
   assert(!/\b01[016789][-\s]?\d{3,4}[-\s]?\d{4}\b/.test(bodyText), 'no phone number');
 
+  /* 0) 가격 비교 문구 · 고민별 빠른 시작 칩 */
+  assert(bodyText.includes('전화 타로 10분 12,000원'), 'price compare copy in hero');
+  assert(document.querySelector('.price-compare .price').textContent === '$2.99', 'price compare uses config price');
+  const freeQuick = document.querySelectorAll('.quick-chip[data-target="q-free"]');
+  const deepQuick = document.querySelectorAll('.quick-chip[data-target="q-deep"]');
+  assert(freeQuick.length === 4, 'free quick start 4 chips');
+  assert(deepQuick.length === 4, 'deep quick start 4 chips');
+  assert([...freeQuick].map((b) => b.textContent).join('|') === '연애·재회|이직·직장|금전|펫타로', 'quick start labels');
+  $('q-free').value = '이미 적어 둔 질문이에요.';
+  freeQuick[0].dispatchEvent(new window.Event('click', { bubbles: true }));
+  assert($('q-free').value === freeQuick[0].getAttribute('data-text'), 'quick chip fills question');
+  assert(freeQuick[0].getAttribute('aria-pressed') === 'true' && freeQuick[0].classList.contains('is-selected'), 'quick chip selected state');
+  assert(freeQuick[1].getAttribute('aria-pressed') === 'false', 'other quick chips unselected');
+  assert(document.activeElement === $('q-free'), 'quick chip focuses question field');
+  freeQuick[3].dispatchEvent(new window.Event('click', { bubbles: true }));
+  assert($('q-free').value === freeQuick[3].getAttribute('data-text'), 'quick chip replaces existing text');
+  assert(freeQuick[3].getAttribute('aria-pressed') === 'true' && freeQuick[0].getAttribute('aria-pressed') === 'false', 'quick chip selection switches');
+  $('q-free').value = '직접 고쳐 쓴 질문이에요.';
+  $('q-free').dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert([...freeQuick].every((b) => b.getAttribute('aria-pressed') === 'false'), 'manual edit clears quick chip selection');
+
   /* 1) 무료 1장 */
   $('q-free').value = '요즘 회사 일이 손에 잘 안 잡혀요. 어떻게 하면 좋을까요?';
   const freeTopic = $('topics-free').children[1];
@@ -106,6 +127,9 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert($('pass-status').textContent.includes('이용 중'), 'pass status active');
   assert($('pass-status').textContent.includes('D-30'), 'pass D-30');
   assert($('deck-deep').children.length === 22, 'deep deck rendered after unlock');
+  deepQuick[2].dispatchEvent(new window.Event('click', { bubbles: true }));
+  assert($('q-deep').value === deepQuick[2].getAttribute('data-text'), 'deep quick chip fills question');
+  assert(deepQuick[2].getAttribute('aria-pressed') === 'true' && document.activeElement === $('q-deep'), 'deep quick chip selected and focused');
 
   /* 4) 카드 3장 선택 */
   assert($('deep-run').disabled === true, 'run disabled before 3 picks');

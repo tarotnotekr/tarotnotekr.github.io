@@ -103,11 +103,13 @@ body {
 .price-compare .price {
   font-size: 15px;
   margin-left: 2px;
+  white-space: nowrap;
 }
 .price-compare-sub {
   margin-left: 2px;
   color: var(--ink-faint);
   font-size: 12px;
+  white-space: nowrap;
 }
 
 /* ── Layout ── */

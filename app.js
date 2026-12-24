@@ -1092,7 +1092,7 @@
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i];
       if (proxyOn) {
-        n.textContent = '지금은 무료 AI(Gemini) 연결이 켜져 있어요. 버튼을 누르면 적은 고민과 카드 3장이 중계 서버를 거쳐 Google Gemini로 전송돼요. 무료 체험에서는 입력 내용이 Google 제품·머신러닝 개선에 사용될 수 있어요.';
+        n.textContent = '지금은 무료 AI(Gemini) 연결이 켜져 있어요. 고민을 적고 무료 1장을 뽑으면 고민과 카드 1장이, 심층 3장 풀이는 고민과 카드 3장이 중계 서버를 거쳐 Google Gemini로 전송돼요. 무료 체험에서는 입력 내용이 Google 제품·머신러닝 개선에 사용될 수 있어요. 이름·생년월일은 보내지 않아요.';
         n.classList.add('is-ai');
       } else if (r.mode === 'ai') {
         n.textContent = '지금은 ' + AI.providerLabel(r.provider) + ' 연결이 켜져 있어요. 버튼을 누르면 적은 고민과 카드 3장이 그곳으로 전송돼요.';
@@ -1101,6 +1101,15 @@
         n.textContent = '지금은 기기 안 풀이로 만들어요. 버튼을 눌러도 질문과 카드가 밖으로 전송되지 않아요. AI 연결을 켜면 그때만 선택한 AI 서비스로 전송돼요.';
         n.classList.remove('is-ai');
       }
+    }
+    /* 무료 AI 연결 시 '무료 1장은 기기 안에서만 처리' 같은 로컬 전용 안내는 숨깁니다. */
+    var localOnly = document.querySelectorAll('[data-notice-local-only]');
+    for (var j = 0; j < localOnly.length; j++) localOnly[j].hidden = proxyOn;
+    var sendList = document.querySelectorAll('[data-notice-sendlist]');
+    for (var k = 0; k < sendList.length; k++) {
+      sendList[k].textContent = proxyOn
+        ? '고민 내용, 선택한 주제, 뽑은 카드(무료 1장은 1장·심층은 3장, 카드 이름·자리) — 이름·생년월일·연락처 없음'
+        : '고민 내용, 선택한 주제, 뽑은 카드 3장(카드 이름·자리) — 이름·생년월일·연락처 없음';
     }
   }
 

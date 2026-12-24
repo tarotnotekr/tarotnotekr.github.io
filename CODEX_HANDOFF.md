@@ -51,7 +51,7 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
   - textarea `input` 이벤트에서 값이 칩 문구와 같을 때만 선택 상태 유지(직접 수정하면 해제). 무료 → 심층 전환 시 값·선택 상태가 그대로 이어진다.
   - CSS `.quick-grid`: 모바일 390px 2×2, 640px 이상 4열. 칩 문구·질문을 바꾸려면 `index.html`의 `data-text`만 수정하면 된다.
   - 기존 `.example-chip` '예시' 칩 줄은 이 4개 칩으로 대체됐다.
-- 정적 자원 캐시 쿼리스트링은 `?v=9` (무료 Gemini AI Worker 연동 이후; 리디자인 당시 `?v=8`).
+- 정적 자원 캐시 쿼리스트링은 `?v=10` (무료 Gemini AI Worker 라이브 연결; 그 전 단계 `?v=9`, 리디자인 당시 `?v=8`).
 
 ### 전환·리텐션 업그레이드 (PR #2 · 브랜치 `feat/ux-retention-upgrade`)
 
@@ -86,7 +86,9 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 - 공유 링크로 진입하면 `initSharedBanner()`가 `#shared-banner`에 카드 이름·그림을 보여 준다.
 - 테스트용 훅: `window.TarotNoteApp = { dateKey, dailyCardIdFor, shareUrlFor, JOURNAL_KEY, DAILY_KEY }`.
 
-### 무료 Gemini AI Worker 연동 (`AI_PROXY_URL`, `?v=9`, `main` 직접 커밋)
+### 무료 Gemini AI Worker 연동 (`AI_PROXY_URL`, `?v=10`, `main` 직접 커밋)
+
+**라이브 연결 완료 (2026-12-25)**: `config.js`의 `AI_PROXY_URL = "https://tarotnote-ai-proxy.tarotnote-api.workers.dev"`. Cloudflare Worker `tarotnote-ai-proxy`(계정 서브도메인 `tarotnote-api.workers.dev`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `DAILY_LIMIT=400`, `RATE_LIMIT_PER_MIN=6`), Gemini 키는 Worker Secret `GEMINI_API_KEY`에만 보관(결제 없음, 무료 등급). 라이브에서 무료 1장·심층 3장 모두 실제 고민("회사를 이직해야할까요? 급여가 못나온다는데 기다려야하는지..")을 읽고 AI 풀이를 반환하는 것 확인. 연결 시 `#deep-notice`의 로컬 전용 문구(`data-notice-local-only`)는 숨기고, 전송 항목 안내(`data-notice-sendlist`)와 동적 안내(`data-notice-dynamic`)를 AI 전송용으로 바꾼다. `tools/test_dom.js` 기본 DOM 점검은 `AI_PROXY_URL`을 비운 로컬 모드로 고정하고, AI 모드는 12) mock 섹션이 검증한다.
 
 **결정**: 유료 결제 0원인 **Google Gemini API 무료 등급 + Cloudflare Worker 중계** 구조. 무료 1장·심층 3장 풀이가 사이트의 로컬 고정 문장 엔진 대신 실제 질문을 읽고 카드와 연결한 풀이를 만들게 한다.
 
@@ -218,7 +220,7 @@ node --check app.js && node --check ai.js && node --check config.js && node --ch
 - [x] **기록장 프라이버시·버튼 수정**: 고민 문장 저장 opt-in(기본 해제 체크박스), 빠른 시작 칩 덮어쓰기 방지(빈 입력칸에만 채움 + 안내), 캐시 버스터 `?v=7` — `main` 직접 커밋
 - [x] **미드나잇 벨벳 & 앤티크 골드 리디자인**: `styles.css` 전면 리뉴얼, 히어로 카드 부채꼴, 글래스 패널·골드 디자인 시스템, 공유 PNG 리디자인, 캐시 버스터 `?v=8` — `main` 직접 커밋
 - [x] **무료 Gemini AI Worker 코드 구축**: `worker/`(Cloudflare Worker + wrangler.toml + README + test), `config.js` `AI_PROXY_URL` 스위치, `ai.js` Worker 호출, `app.js` 로딩·AI 결과 렌더링·429 폴백 배지, 개인정보 한 줄 안내·무료 등급 학습 유의 문구, 캐시 버스터 `?v=9` — `main` 직접 커밋. **실제 Gemini 키 연결 전까지 `AI_PROXY_URL`은 빈 문자열이라 라이브는 기존 로컬 엔진·디자인 그대로 동작**
-- [ ] **무료 AI 실제 연결**: Worker 배포 후 나온 주소를 `config.js` `AI_PROXY_URL`에 넣고 재배포 → 실제 질문("회사를 이직해야 할까요? 급여가 못나온다는데 기다려야하는지..")으로 무료 1장·심층 3장 품질 및 429 폴백 확인. (다음 단계 후보: Worker `followup` 모드 추가, 무료 등급 EU/UK/CH 제한 고지)
+- [x] **무료 AI 실제 연결**: Cloudflare Worker `tarotnote-ai-proxy` 배포 + Secret `GEMINI_API_KEY` 등록 → `config.js` `AI_PROXY_URL` 설정(?v=10) → 라이브에서 무료 1장·심층 3장 실제 질문으로 AI 풀이 확인, 429·오류 시 로컬 폴백 배지 동작. (다음 단계 후보: Worker `followup` 모드 추가, 무료 등급 EU/UK/CH 제한 고지)
 - [ ] **공격적 홍보 확장**: 숏츠 4탄 이후 정기 발행(연애·직장·선택장애 등 고민 유형 시리즈), 설명란 첫 줄에 새 주소 고정, 프로필/커뮤니티 게시물/고정 댓글로 `https://tarotnotekr.github.io/` 유입, X·인스타·블로그 등 외부 채널로 확산
 - [ ] **유튜브 채널 인증**: 외부 링크 클릭 활성화(1회성 검증) + 댓글 고정용 고급 기능 인증, 2·3탄 공개(12/21 19:00, 12/22 19:00) 후 설명란·링크 표시 정상 확인 및 고정 댓글 게시
 - [ ] **Claude API 연동**: Anthropic Console 결제/조직 세팅 → 프록시(`API_ENDPOINT`) 구축으로 API 키 숨김 → 샘플 A/B/C와 실제 질문으로 심층 풀이 품질 점검, 20초 타임아웃·폴백 동작 확인

@@ -158,6 +158,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   const proxyNotes = document.querySelectorAll('[data-ai-proxy-note]');
   assert(proxyNotes.length === 2 && [...proxyNotes].every((n) => n.hidden === true), 'ai proxy notes hidden when AI_PROXY_URL empty');
   assert(document.querySelector('.privacy-note').textContent.includes('고민은 내 기기에서만 처리'), 'privacy note local wording when proxy empty');
+  assert([...document.querySelectorAll('[data-notice-local-only]')].every((n) => n.hidden === false), 'local-only notice lines visible when proxy empty');
   assert(appApi.aiProxyEnabled() === false, 'ai proxy disabled when AI_PROXY_URL empty');
   const todayKey = appApi.dateKey();
   const expectedDaily = appApi.dailyCardIdFor(todayKey);
@@ -537,6 +538,9 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
     assert(pd.querySelector('.privacy-note').textContent.includes('무료 AI(Gemini)'), 'privacy note switches to AI wording');
     assert(pd.querySelector('[data-privacy-more-free]').textContent.includes('Cloudflare Worker'), 'privacy detail switches to transfer wording');
     assert(pd.querySelector('[data-notice-dynamic]').textContent.includes('무료 AI(Gemini)'), 'deep notice dynamic text mentions free AI');
+    assert(pd.querySelector('[data-notice-dynamic]').textContent.includes('무료 1장을 뽑으면'), 'proxy notice covers free 1-card transfer');
+    assert([...pd.querySelectorAll('[data-notice-local-only]')].every((n) => n.hidden === true), 'local-only notice lines hidden when proxy on');
+    assert(pd.querySelector('[data-notice-sendlist]').textContent.includes('무료 1장은 1장'), 'send list mentions free 1 card when proxy on');
 
     const pq = pd.getElementById('q-free');
     pq.value = '회사를 이직해야 할까요? 급여가 못나온다는데 기다려야하는지..';

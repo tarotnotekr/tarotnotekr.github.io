@@ -102,18 +102,45 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(freeQuick.length === 4, 'free quick start 4 chips');
   assert(deepQuick.length === 4, 'deep quick start 4 chips');
   assert([...freeQuick].map((b) => b.textContent).join('|') === '연애·재회|이직·직장|금전|펫타로', 'quick start labels');
-  $('q-free').value = '이미 적어 둔 질문이에요.';
+  const freeQuickHint = document.querySelector('.quick-hint[data-hint-for="q-free"]');
+  const deepQuickHint = document.querySelector('.quick-hint[data-hint-for="q-deep"]');
+  assert(!!freeQuickHint && freeQuickHint.hidden === true, 'free quick hint hidden initially');
+  assert(!!deepQuickHint && deepQuickHint.hidden === true, 'deep quick hint hidden initially');
+
+  /* 0-b-1) 빠른 시작 칩: 빈 입력칸에만 채우고, 이미 적은 글은 덮어쓰지 않는다 */
+  $('q-free').value = '';
   click(freeQuick[0]);
-  assert($('q-free').value === freeQuick[0].getAttribute('data-text'), 'quick chip fills question');
+  assert($('q-free').value === freeQuick[0].getAttribute('data-text'), 'quick chip fills empty question');
   assert(freeQuick[0].getAttribute('aria-pressed') === 'true' && freeQuick[0].classList.contains('is-selected'), 'quick chip selected state');
   assert(freeQuick[1].getAttribute('aria-pressed') === 'false', 'other quick chips unselected');
   assert(document.activeElement === $('q-free'), 'quick chip focuses question field');
+  assert(freeQuickHint.hidden === true, 'quick hint stays hidden after fill');
+  $('q-free').value = '이미 적어 둔 질문이에요.';
+  $('q-free').dispatchEvent(new window.Event('input', { bubbles: true }));
   click(freeQuick[3]);
-  assert($('q-free').value === freeQuick[3].getAttribute('data-text'), 'quick chip replaces existing text');
-  assert(freeQuick[3].getAttribute('aria-pressed') === 'true' && freeQuick[0].getAttribute('aria-pressed') === 'false', 'quick chip selection switches');
+  assert($('q-free').value === '이미 적어 둔 질문이에요.', 'quick chip does not overwrite existing text');
+  assert(freeQuick[3].getAttribute('aria-pressed') === 'false' && freeQuick[0].getAttribute('aria-pressed') === 'false', 'quick chip not selected when text kept');
+  assert(!freeQuickHint.hidden && freeQuickHint.textContent.includes('그대로 두었어요. 바꾸려면 지운 뒤 눌러 주세요.'), 'quick hint shown when text exists');
+  assert(document.activeElement === $('q-free'), 'quick chip keeps focus on question field when text kept');
+  $('q-free').value = '';
+  $('q-free').dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert(freeQuickHint.hidden === true, 'quick hint cleared by manual edit');
+  click(freeQuick[3]);
+  assert($('q-free').value === freeQuick[3].getAttribute('data-text'), 'quick chip fills again after clearing');
+  assert(freeQuick[3].getAttribute('aria-pressed') === 'true' && freeQuick[0].getAttribute('aria-pressed') === 'false', 'quick chip selection switches when empty');
+  assert(freeQuickHint.hidden === true, 'quick hint cleared after fill');
   $('q-free').value = '직접 고쳐 쓴 질문이에요.';
   $('q-free').dispatchEvent(new window.Event('input', { bubbles: true }));
   assert([...freeQuick].every((b) => b.getAttribute('aria-pressed') === 'false'), 'manual edit clears quick chip selection');
+
+  /* 0-b-2) 고민 문장 함께 저장 체크박스: 기본 해제(opt-in) */
+  const saveQFree = $('save-question-free');
+  const saveQDeep = $('save-question-deep');
+  assert(!!saveQFree && saveQFree.type === 'checkbox' && saveQFree.checked === false, 'free save-question checkbox exists and default off');
+  assert(!!saveQDeep && saveQDeep.type === 'checkbox' && saveQDeep.checked === false, 'deep save-question checkbox exists and default off');
+  assert(saveQFree.closest('label').textContent.includes('이 기기에 내 고민 문장도 함께 저장'), 'save-question label wording');
+  assert(saveQFree.closest('label').textContent.includes('공용 PC에서는 끄기 권장'), 'save-question shared-pc hint');
+  assert(document.body.textContent.includes('이 기기 브라우저에만 저장되며 서버로 전송되지 않아요'), 'journal privacy note wording');
 
   /* 0-c) 오늘의 카드: 날짜 시드 기반 하루 1장 고정 */
   const appApi = window.TarotNoteApp;
@@ -161,7 +188,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   const pickedFreeId = $('free-picked').querySelector('.tarot-art').getAttribute('data-card');
   assert(latestEntry.type === 'one' && latestEntry.typeLabel === '1장', 'journal free entry type');
   assert(latestEntry.cards[0].id === pickedFreeId && latestEntry.cards[0].orientation === 'upright', 'journal stores card id + orientation');
-  assert(latestEntry.question === freeQuestion, 'journal stores question');
+  assert(latestEntry.question === '', 'journal stores no question by default (opt-in off)');
   assert(latestEntry.topic === '일·진로', 'journal stores topic');
   assert(!!latestEntry.summary && latestEntry.summary.length > 4, 'journal stores short summary');
   assert(latestEntry.createdAt > 0, 'journal stores timestamp');
@@ -175,7 +202,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(journalStore()[0].memo === '오늘 해볼 일 메모', 'journal memo saved to localStorage');
   const listMemo = $('journal-list').querySelector('[data-journal-memo="' + latestEntry.id + '"]');
   assert(listMemo && listMemo.value === '오늘 해볼 일 메모', 'journal memo synced to list copy');
-  assert($('journal-latest').querySelector('[data-journal-reuse]'), 'reuse question button present');
+  assert(!$('journal-latest').querySelector('[data-journal-reuse]'), 'reuse question button hidden when question not stored');
 
   // 필터 탭: 3장 기록 없음 → 빈 안내
   click(document.querySelector('.journal-tab[data-filter="deep"]'));
@@ -210,6 +237,26 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert($('result-free').querySelector('[data-share-status="free"]').textContent.includes('지원하지 않아요'), 'png graceful fallback without canvas');
   window.HTMLCanvasElement.prototype.getContext = origGetContext;
 
+  /* 1-d) 고민 문장 함께 저장 opt-in: 체크한 뽑기만 질문 원문 저장 */
+  click($('free-reset'));
+  saveQFree.checked = true;
+  saveQFree.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert(saveQDeep.checked === true, 'save-question checkbox synced on to deep');
+  $('q-free').value = freeQuestion;
+  $('q-free').dispatchEvent(new window.Event('input', { bubbles: true }));
+  click($('deck-free').children[4]);
+  await sleep(30);
+  assert(journalStore().length === 2, 'opt-in free pick adds journal entry');
+  const optInEntry = journalStore()[0];
+  assert(optInEntry.type === 'one' && optInEntry.question === freeQuestion, 'question stored when opt-in checked');
+  assert(optInEntry.question.length <= 500, 'stored question capped at 500');
+  assert(!!$('journal-latest').querySelector('[data-journal-reuse]'), 'reuse question button shown for stored question');
+  click($('journal-latest').querySelector('[data-journal-delete="' + optInEntry.id + '"]'));
+  assert(journalStore().length === 1, 'opt-in entry can be deleted');
+  saveQFree.checked = false;
+  saveQFree.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert(saveQDeep.checked === false, 'save-question checkbox synced off to deep');
+
   /* 2) 무료 → 심층 전환: 안내 문구·게이트 */
   const toDeep = $('result-free').querySelector('[data-switch="deep"]');
   assert(!!toDeep, 'deep switch button present');
@@ -240,9 +287,16 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert($('deep-pass-note').textContent.includes('이용 중'), 'pass status active in deep body');
   assert($('deep-pass-note').textContent.includes('D-30'), 'pass D-30');
   assert($('deck-deep').children.length === 22, 'deep deck rendered after unlock');
+  $('q-deep').value = '';
   click(deepQuick[2]);
-  assert($('q-deep').value === deepQuick[2].getAttribute('data-text'), 'deep quick chip fills question');
+  assert($('q-deep').value === deepQuick[2].getAttribute('data-text'), 'deep quick chip fills empty question');
   assert(deepQuick[2].getAttribute('aria-pressed') === 'true' && document.activeElement === $('q-deep'), 'deep quick chip selected and focused');
+  // 심층 입력칸에도 이미 적은 글이 있으면 덮어쓰지 않고 안내만 보여준다
+  $('q-deep').value = '이미 적은 심층 질문이에요.';
+  $('q-deep').dispatchEvent(new window.Event('input', { bubbles: true }));
+  click(deepQuick[0]);
+  assert($('q-deep').value === '이미 적은 심층 질문이에요.', 'deep quick chip does not overwrite existing text');
+  assert(!deepQuickHint.hidden && deepQuickHint.textContent.includes('그대로 두었어요'), 'deep quick hint shown when text exists');
 
   /* 4) 카드 3장 선택 */
   assert($('deep-run').disabled === true, 'run disabled before 3 picks');
@@ -282,7 +336,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   const deepEntry = journalStore()[0];
   assert(deepEntry.type === 'deep' && deepEntry.typeLabel === '3장', 'journal deep entry type');
   assert(deepEntry.cards.length === 3 && deepEntry.cards.every((c) => c.id && c.name_ko), 'journal deep entry has 3 cards');
-  assert(deepEntry.question === deepQuestion, 'journal deep question stored');
+  assert(deepEntry.question === '', 'journal deep stores no question by default (opt-in off)');
   assert(deepEntry.summary.length > 4, 'journal deep summary stored');
   assert($('journal-count').textContent === '2개', 'journal count after deep');
 
@@ -348,6 +402,30 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(journalStore().length === 0, 'second click clears journal');
   assert($('journal-count').textContent === '0개' && visible($('journal-empty')), 'journal empty after clear');
   assert($('journal-latest').hidden === true, 'latest hidden after clear');
+
+  /* 10-b) 심층 opt-in: 체크하면 질문 원문도 기록장에 저장 */
+  click($('tab-deep'));
+  assert(saveQDeep.checked === false, 'deep checkbox off before opt-in');
+  saveQDeep.checked = true;
+  saveQDeep.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert(saveQFree.checked === true, 'deep checkbox syncs on to free');
+  const deepOptQ = '심층에도 질문을 저장해 볼까요?';
+  $('q-deep').value = deepOptQ;
+  $('q-deep').dispatchEvent(new window.Event('input', { bubbles: true }));
+  const ddeck = $('deck-deep');
+  click(ddeck.children[0]);
+  click(ddeck.children[1]);
+  click(ddeck.children[2]);
+  await sleep(10);
+  click($('deep-run'));
+  await sleep(400);
+  assert(journalStore().length === 1 && journalStore()[0].type === 'deep', 'deep opt-in result recorded');
+  assert(journalStore()[0].question === deepOptQ, 'deep question stored when opt-in checked');
+  click($('journal-latest').querySelector('[data-journal-delete="' + journalStore()[0].id + '"]'));
+  assert(journalStore().length === 0, 'deep opt-in entry deleted');
+  saveQDeep.checked = false;
+  saveQDeep.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert(saveQFree.checked === false, 'deep checkbox syncs off to free');
 
   /* 11) 새로고침 재현: 저장된 기록장·오늘의 카드·공유 링크 복원 */
   const dom2 = new JSDOM(html, { url: 'https://tarotnotekr.github.io/?cards=major-00,major-05', runScripts: 'outside-only', pretendToBeVisual: true });

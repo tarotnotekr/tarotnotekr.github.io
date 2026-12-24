@@ -188,6 +188,25 @@
     }
   }
 
+  function quickHintFor(target) {
+    if (!target || !target.id) return null;
+    return document.querySelector('.quick-hint[data-hint-for="' + target.id + '"]');
+  }
+  function showQuickHint(target, msg) {
+    var hint = quickHintFor(target);
+    if (!hint) return;
+    hint.textContent = msg || '';
+    hint.hidden = !msg;
+  }
+
+  /* ── 고민 문장 함께 저장(opt-in) ──
+     기본은 꺼짐. 체크했을 때만 기록장에 질문 원문을 남긴다. */
+  function questionSaveEnabled() {
+    var boxes = document.querySelectorAll('.save-question-toggle');
+    for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) return true;
+    return false;
+  }
+
   /* ── 주제 칩 ── */
   function renderTopics(which) {
     var box = $(which === 'free' ? 'topics-free' : 'topics-deep');
@@ -254,7 +273,7 @@
     var res = E.localFree(card, question, state.free.topic);
     addJournal({
       type: 'one', typeLabel: '1장', topic: state.free.topic,
-      question: question,
+      question: questionSaveEnabled() ? question : '',
       cards: [{ id: card.id, name_ko: card.name_ko, orientation: 'upright' }],
       summary: res.act
     });
@@ -660,7 +679,7 @@
     if (!r || !input) return;
     addJournal({
       type: 'deep', typeLabel: '3장', topic: input.topic,
-      question: input.question,
+      question: questionSaveEnabled() ? input.question : '',
       cards: input.cards.map(function (c) {
         return { id: c.id, name_ko: c.name_ko, orientation: c.orientation || 'upright' };
       }),
@@ -1461,24 +1480,41 @@
     $('tab-free').addEventListener('click', function () { setMode('free'); });
     $('tab-deep').addEventListener('click', function () { setMode('deep'); });
 
-    // 고민별 빠른 시작 칩: 질문을 채우고 선택 상태를 표시한 뒤 입력창으로 포커스를 옮긴다.
+    // 고민별 빠른 시작 칩: 입력칸이 비어 있을 때만 예시 문장을 채운다.
+    // 이미 적은 글이 있으면 덮어쓰지 않고 안내 문구만 보여준다.
     var chips = document.querySelectorAll('.quick-chip');
     for (var i = 0; i < chips.length; i++) {
       chips[i].addEventListener('click', function () {
         var target = $(this.getAttribute('data-target'));
         if (!target) return;
-        target.value = this.getAttribute('data-text') || '';
-        syncQuickChips(target);
+        var text = this.getAttribute('data-text') || '';
+        var current = target.value.trim();
         target.focus();
+        if (current && current !== text) {
+          showQuickHint(target, '이미 적으신 고민이 있어 그대로 두었어요. 바꾸려면 지운 뒤 눌러 주세요.');
+          return;
+        }
+        target.value = text;
+        showQuickHint(target, '');
+        syncQuickChips(target);
         try { target.setSelectionRange(target.value.length, target.value.length); } catch (e) {}
       });
     }
     ['q-free', 'q-deep'].forEach(function (id) {
       var ta = $(id);
-      if (ta) ta.addEventListener('input', function () { syncQuickChips(ta); });
+      if (ta) ta.addEventListener('input', function () { syncQuickChips(ta); showQuickHint(ta, ''); });
     });
     syncQuickChips($('q-free'));
     syncQuickChips($('q-deep'));
+
+    // 고민 문장 함께 저장 체크박스: 무료·심층 설정을 하나로 맞춘다.
+    var saveBoxes = document.querySelectorAll('.save-question-toggle');
+    for (var s = 0; s < saveBoxes.length; s++) {
+      saveBoxes[s].addEventListener('change', function () {
+        var on = !!this.checked;
+        for (var k = 0; k < saveBoxes.length; k++) saveBoxes[k].checked = on;
+      });
+    }
 
     $('free-reset').addEventListener('click', resetFree);
 
@@ -1539,6 +1575,7 @@
           setMode('free');
           $('q-free').value = entry.question;
           syncQuickChips($('q-free'));
+          showQuickHint($('q-free'), '');
           if (E.TOPICS_FREE.indexOf(entry.topic) >= 0) { state.free.topic = entry.topic; renderTopics('free'); }
           scrollToEl($('q-free'));
           try { $('q-free').focus(); } catch (err) {}

@@ -42,11 +42,11 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 
 - **가격 비교 문구**: 히어로의 `.price-compare` — `전화 타로 10분 12,000원, 여기선 한 달 내내 $2.99(약 4,000원대)`. 경쟁사 브랜드명은 쓰지 않는다. `$2.99`는 `.price` 클래스라 `config.js`의 `PASS_PRICE`가 자동 반영되며, 가격을 바꾸면 `(약 4,000원대)` 환산 문구는 수동으로 맞춰야 한다.
 - **고민별 빠른 시작 칩 4개**: 무료(`q-free`)·심층(`q-deep`) 질문 입력창 아래에 각각 4개(`연애·재회`, `이직·직장`, `금전`, `펫타로`). `button.quick-chip[data-target][data-key][data-text]` 구조.
-  - 클릭: 대상 textarea 값을 `data-text`로 교체(기존 입력 글도 교체) → `syncQuickChips()`가 `aria-pressed`·`.is-selected` 갱신 → textarea로 포커스 이동(커서 끝).
+  - 클릭: **대상 textarea가 비어 있을 때만** 값을 `data-text`로 채움 → `syncQuickChips()`가 `aria-pressed`·`.is-selected` 갱신 → textarea로 포커스 이동(커서 끝). 이미 적은 글이 있으면 덮어쓰지 않고 `.quick-hint`에 "이미 적으신 고민이 있어 그대로 두었어요. 바꾸려면 지운 뒤 눌러 주세요." 안내만 표시(입력하면 안내 숨김).
   - textarea `input` 이벤트에서 값이 칩 문구와 같을 때만 선택 상태 유지(직접 수정하면 해제). 무료 → 심층 전환 시 값·선택 상태가 그대로 이어진다.
   - CSS `.quick-grid`: 모바일 390px 2×2, 640px 이상 4열. 칩 문구·질문을 바꾸려면 `index.html`의 `data-text`만 수정하면 된다.
   - 기존 `.example-chip` '예시' 칩 줄은 이 4개 칩으로 대체됐다.
-- 정적 자원 캐시 쿼리스트링은 `?v=6`.
+- 정적 자원 캐시 쿼리스트링은 `?v=7`.
 
 ### 전환·리텐션 업그레이드 (PR #2 · 브랜치 `feat/ux-retention-upgrade`)
 
@@ -60,6 +60,8 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 **② 내 타로 기록장 (localStorage)**
 - 키: **`tarotnote_journal_v1`** — 최신순 배열, 최대 30건(`JOURNAL_MAX`).
 - 항목 구조: `{ id, createdAt, day:'YYYY-MM-DD', type:'one'|'deep'|'daily', typeLabel:'1장'|'3장'|'오늘의 카드', topic, question, cards:[{id,name_ko,orientation:'upright'}], summary, memo }`
+  - **`question`은 opt-in**: 무료(`#save-question-free`)·심층(`#save-question-deep`) 질문 입력창 아래 체크박스 `.save-question-toggle`("이 기기에 내 고민 문장도 함께 저장 (공용 PC에서는 끄기 권장)")를 **체크했을 때만** 질문 원문(최대 500자)을 저장한다. 기본은 해제 상태이며 `question: ''`로 저장된다(카드·주제·요약·날짜는 그대로 기록). 두 체크박스는 `change` 이벤트로 같은 값으로 동기화되고 페이지 새로고침 시 다시 기본 해제. `recordFree()`·`recordDeep()`이 `questionSaveEnabled()`로 분기한다.
+  - 안내 문구: "기록장은 이 기기 브라우저에만 저장되며 서버로 전송되지 않아요. 고민 문장은 '함께 저장'을 체크했을 때만 남고, 언제든 지울 수 있어요." (질문 입력창 아래 · 기록장 패널 · about에 표시)
   - 현재 엔진은 모두 정방향(`upright`)이며 화면에는 `정방향`으로 표시. 역방향을 도입하면 `orientation:'reversed'`로 저장하면 된다.
   - 저장 시점: 무료 1장 `pickFree → recordFree()`, 3장 `runDeep → finish → recordDeep()`, 오늘의 카드 `drawDaily()`(같은 날 1회만).
 - UI: `#journal` 패널 — `#journal-count`, 최근 기록 미리보기 `#journal-latest`(카드 그림·질문·`이 고민 다시 쓰기` 버튼), 접이식 `details#journal-all` 안에 유형 필터 탭(`.journal-tab[data-filter]`)·목록 `#journal-list`·`전체 지우기`(`#journal-clear`, 두 번 클릭 확인).
@@ -86,7 +88,7 @@ node tools/test_engine.js
 node tools/test_dom.js            # jsdom이 NODE_PATH에 있을 때
 JSDOM_MODULE=/workspace/.node_tmp/node_modules/jsdom/lib/api.js node tools/test_dom.js  # ESM import는 NODE_PATH 미적용
 ```
-`tools/test_dom.js`는 위 기능(중복 제거, 기록장 저장·메모·삭제·전체 지우기, 오늘의 카드 고정·새로고침 복원, 공유 링크 복사, AI 설정 기본 닫힘, `?cards=` 공유 배너)을 검증한다.
+`tools/test_dom.js`는 위 기능(중복 제거, 기록장 저장·메모·삭제·전체 지우기, 질문 저장 opt-in 기본 해제/체크 시 저장, 빠른 시작 칩 덮어쓰기 방지, 오늘의 카드 고정·새로고침 복원, 공유 링크 복사, AI 설정 기본 닫힘, `?cards=` 공유 배너)을 검증한다.
 
 ---
 
@@ -154,6 +156,7 @@ JSDOM_MODULE=/workspace/.node_tmp/node_modules/jsdom/lib/api.js node tools/test_
 
 - [x] **전환 개선 1차**: 가격 비교 문구 + 고민별 빠른 시작 칩 4개 — PR #1 (`feat/conversion-copy-and-topic-chips`, `main` 머지됨 `e8ce403`)
 - [x] **전환·리텐션 업그레이드**: 첫 화면 다이어트/중복 제거, 내 타로 기록장, 오늘의 카드 고정, 결과 PNG 저장·링크 복사, `CODEX_HANDOFF.md` 갱신 — PR #2 (`feat/ux-retention-upgrade`)
+- [x] **기록장 프라이버시·버튼 수정**: 고민 문장 저장 opt-in(기본 해제 체크박스), 빠른 시작 칩 덮어쓰기 방지(빈 입력칸에만 채움 + 안내), 캐시 버스터 `?v=7` — `main` 직접 커밋
 - [ ] **공격적 홍보 확장**: 숏츠 4탄 이후 정기 발행(연애·직장·선택장애 등 고민 유형 시리즈), 설명란 첫 줄에 새 주소 고정, 프로필/커뮤니티 게시물/고정 댓글로 `https://tarotnotekr.github.io/` 유입, X·인스타·블로그 등 외부 채널로 확산
 - [ ] **유튜브 채널 인증**: 외부 링크 클릭 활성화(1회성 검증) + 댓글 고정용 고급 기능 인증, 2·3탄 공개(12/21 19:00, 12/22 19:00) 후 설명란·링크 표시 정상 확인 및 고정 댓글 게시
 - [ ] **Claude API 연동**: Anthropic Console 결제/조직 세팅 → 프록시(`API_ENDPOINT`) 구축으로 API 키 숨김 → 샘플 A/B/C와 실제 질문으로 심층 풀이 품질 점검, 20초 타임아웃·폴백 동작 확인

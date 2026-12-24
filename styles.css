@@ -239,6 +239,34 @@ textarea:focus, input:focus, select:focus {
   border-color: var(--accent);
   color: #fdf8ef;
 }
+.quick-hint {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--accent-deep);
+  word-break: keep-all;
+}
+
+.save-question {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  cursor: pointer;
+  word-break: keep-all;
+}
+.save-question input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.save-question-note { margin-top: 4px; }
 
 .topic-group { border: 0; padding: 0; margin: 0 0 16px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }

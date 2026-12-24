@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <a class="skip-link" href="#reading">본문으로 건너뛰기</a>
@@ -55,6 +55,11 @@
         <div class="field">
           <label class="field-label" for="q-free">지금 마음에 걸리는 일</label>
           <textarea id="q-free" rows="3" maxlength="500" placeholder="말을 잘 정리하지 않아도 괜찮아요. 편하게 적어 보세요."></textarea>
+          <label class="save-question" for="save-question-free">
+            <input type="checkbox" class="save-question-toggle" id="save-question-free" data-save-question>
+            <span>이 기기에 내 고민 문장도 함께 저장 (공용 PC에서는 끄기 권장)</span>
+          </label>
+          <p class="fine save-question-note">체크했을 때만 기록장에 고민 문장이 함께 남아요. 기록장은 이 기기 브라우저에만 저장되며 서버로 전송되지 않아요.</p>
           <div class="quick-start" role="group" aria-label="고민별 빠른 시작">
             <span class="quick-start-label">고민별 빠른 시작</span>
             <div class="quick-grid">
@@ -63,6 +68,7 @@
               <button type="button" class="quick-chip" data-target="q-free" data-key="money" data-text="앞으로 3개월 돈 흐름과 지금 꼭 조심해야 할 선택은 무엇인가요?" aria-pressed="false">금전</button>
               <button type="button" class="quick-chip" data-target="q-free" data-key="pet" data-text="우리 반려동물이 요즘 나에게 전하고 싶은 마음은 어떤 걸까요?" aria-pressed="false">펫타로</button>
             </div>
+            <p class="quick-hint" data-hint-for="q-free" role="status" aria-live="polite" hidden></p>
           </div>
         </div>
 
@@ -76,7 +82,7 @@
           <details class="privacy-more">
             <summary>개인정보·전송 안내</summary>
             <p>적은 고민과 뽑은 카드는 무료 풀이에서 이 기기 밖으로 나가지 않아요. 3장 심층 풀이를 누를 때만 고민과 카드 3장이 풀이를 만드는 곳으로 전송되며, 이름·생년월일·연락처는 보내지 않아요.</p>
-            <p>뽑은 기록은 이 브라우저의 기록장에만 저장되고, 언제든 지울 수 있어요. AI 연결을 직접 설정한 경우에만 입력한 키로 해당 AI 서비스를 호출해요.</p>
+            <p>뽑은 기록은 이 기기 브라우저의 기록장에만 저장되며 서버로 전송되지 않아요. 고민 문장은 '함께 저장'을 체크한 경우에만 남고, 언제든 지울 수 있어요. AI 연결을 직접 설정한 경우에만 입력한 키로 해당 AI 서비스를 호출해요.</p>
           </details>
         </div>
 
@@ -120,6 +126,11 @@
           <div class="field">
             <label class="field-label" for="q-deep">지금 마음에 걸리는 일</label>
             <textarea id="q-deep" rows="3" maxlength="500" placeholder="구체적인 상황이 있다면 함께 적어 주세요. 예: 다음 달부터 6시에 아이를 데리러 가야 해요."></textarea>
+            <label class="save-question" for="save-question-deep">
+              <input type="checkbox" class="save-question-toggle" id="save-question-deep" data-save-question>
+              <span>이 기기에 내 고민 문장도 함께 저장 (공용 PC에서는 끄기 권장)</span>
+            </label>
+            <p class="fine save-question-note">체크했을 때만 기록장에 고민 문장이 함께 남아요. 기록장은 이 기기 브라우저에만 저장되며 서버로 전송되지 않아요.</p>
             <div class="quick-start" role="group" aria-label="고민별 빠른 시작">
               <span class="quick-start-label">고민별 빠른 시작</span>
               <div class="quick-grid">
@@ -128,6 +139,7 @@
                 <button type="button" class="quick-chip" data-target="q-deep" data-key="money" data-text="앞으로 3개월 돈 흐름과 지금 꼭 조심해야 할 선택은 무엇인가요?" aria-pressed="false">금전</button>
                 <button type="button" class="quick-chip" data-target="q-deep" data-key="pet" data-text="우리 반려동물이 요즘 나에게 전하고 싶은 마음은 어떤 걸까요?" aria-pressed="false">펫타로</button>
               </div>
+              <p class="quick-hint" data-hint-for="q-deep" role="status" aria-live="polite" hidden></p>
             </div>
           </div>
 
@@ -172,6 +184,7 @@
         </div>
         <span class="journal-count" id="journal-count">0개</span>
       </div>
+      <p class="fine journal-privacy-note">기록장은 이 기기 브라우저에만 저장되며 서버로 전송되지 않아요. 고민 문장은 '함께 저장'을 체크했을 때만 남고, 언제든 지울 수 있어요.</p>
       <p class="fine journal-empty" id="journal-empty">아직 기록이 없어요. 카드를 한 장 뽑으면 여기에 자동으로 저장돼요.</p>
       <div id="journal-latest" class="journal-latest" hidden></div>
       <details class="journal-all" id="journal-all">
@@ -193,7 +206,7 @@
     <section class="about" aria-labelledby="about-title">
       <h2 id="about-title">카드는 결론이 아니라 질문이에요.</h2>
       <p>22장의 메이저 아르카나로 지금 마음을 다른 각도에서 바라봅니다. 타로는 미래나 다른 사람의 속마음을 확인하는 방법이 아니에요. 핵심 답은 적은 질문과 상황을 바탕으로 나와요. 카드는 답을 바꾸지 않고, 생각해 볼 다른 관점을 보여줘요.</p>
-      <p class="fine">기록장은 이 브라우저에만 저장되고 서버로 보내지 않아요. 언제든 기록장에서 지울 수 있어요.</p>
+      <p class="fine">기록장은 이 기기 브라우저에만 저장되며 서버로 전송되지 않아요. 언제든 기록장에서 지울 수 있어요.</p>
       <p class="fine">카드 그림: 라이더 웨이트 스미스 덱(1909, 퍼블릭 도메인) · 그림 Pamela Colman Smith</p>
     </section>
   </main>
@@ -235,11 +248,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="config.js?v=6"></script>
-  <script src="data/samples.js?v=6"></script>
-  <script src="data/cards.js?v=6"></script>
-  <script src="engine.js?v=6"></script>
-  <script src="ai.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="config.js?v=7"></script>
+  <script src="data/samples.js?v=7"></script>
+  <script src="data/cards.js?v=7"></script>
+  <script src="engine.js?v=7"></script>
+  <script src="ai.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

@@ -16,9 +16,9 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 
 | 경로 | 역할 |
 | --- | --- |
-| `index.html` | 단일 화면. 히어로 가격 비교 문구(`.price-compare`), 질문 입력, 고민별 빠른 시작 칩 4개(`.quick-chip`), 주제(오늘/일·진로/관계/선택) 선택, 22장 중 카드 뽑기, 무료 1장 풀이, 3장 심층 풀이 게이트, 패스 코드 해금, AI 연결 설정, Gumroad 결제 버튼 2곳(`.gumroad-link`) |
+| `index.html` | 단일 화면. 히어로 가격 비교 문구(`.price-compare`), 오늘의 카드(`#daily-draw`·`#daily-result`), 질문 입력, 고민별 빠른 시작 칩 4개(`.quick-chip`), 주제 선택, 무료 1장 풀이, 3장 심층 풀이 게이트(패스 코드 입력 `#gate-code`·Gumroad 버튼 `.gumroad-link` 한 곳), 심층 전송 안내 1곳(`#deep-notice`), 내 타로 기록장(`#journal`), 공유받은 카드 배너(`#shared-banner`), 접이식 AI 연결 설정(`details#ai-settings`, 기본 닫힘), 토스트(`#toast`) |
 | `config.js` | 운영 설정. `GUMROAD_URL`, `API_ENDPOINT`, `PASS_PRICE`($2.99), `PASS_DAYS`(30), `PASS_CODES`(`TAROT30`). 이 파일만 고치면 배포본에 반영됨 |
-| `app.js` | 화면 동작. 빠른 시작 칩 입력·선택 상태(`syncQuickChips`), 카드 선택, 풀이 표시, `localStorage` 기반 30일 패스 해금 및 만료, 꼬리질문 1회 제한, AI 설정 저장, 카드 이미지 폴백 SVG |
+| `app.js` | 화면 동작. 빠른 시작 칩(`syncQuickChips`), 카드 선택, 풀이 표시, `localStorage` 30일 패스 해금·만료, 꼬리질문 1회 제한, AI 설정 저장, 카드 이미지 폴백 SVG, **오늘의 카드**(`dailyCardIdFor`), **기록장**(`addJournal`·`renderJournal`), **공유 PNG/링크**(`buildShareCanvas`·`sharePng`·`shareLink`) |
 | `engine.js` | 로컬 풀이 엔진. 22장 상징/관점/패턴/행동 데이터 조합, 프롬프트, JSON 스키마 검증, 금지 표현·개인정보 패턴 필터 |
 | `ai.js` | AI 연결(OpenAI / Anthropic Claude / 프록시). 20초 타임아웃, 스키마 검증 실패 시 1회 재생성, 실패 시 로컬 엔진으로 자동 대체 |
 | `styles.css` | 모바일 우선 스타일 |
@@ -36,7 +36,9 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 - 무료 1장: 질문 + 카드 1장 → 관점 1개 + 오늘 해볼 일 1개. 가입 없이, 질문은 서버로 보내지 않음(브라우저 안에서만 처리).
 - 3장 심층 풀이(30일 심층 패스): 지금 반복되는 패턴 → 놓친 점 → 다음 행동 + 꼬리질문 1회.
 
-### 전환 개선 (PR #1 · 브랜치 `feat/conversion-copy-and-topic-chips`)
+### 전환 개선 1차 (PR #1 · 병합됨, `main` 반영)
+
+- 브랜치 `feat/conversion-copy-and-topic-chips` → `main` 머지 커밋 `e8ce403`.
 
 - **가격 비교 문구**: 히어로의 `.price-compare` — `전화 타로 10분 12,000원, 여기선 한 달 내내 $2.99(약 4,000원대)`. 경쟁사 브랜드명은 쓰지 않는다. `$2.99`는 `.price` 클래스라 `config.js`의 `PASS_PRICE`가 자동 반영되며, 가격을 바꾸면 `(약 4,000원대)` 환산 문구는 수동으로 맞춰야 한다.
 - **고민별 빠른 시작 칩 4개**: 무료(`q-free`)·심층(`q-deep`) 질문 입력창 아래에 각각 4개(`연애·재회`, `이직·직장`, `금전`, `펫타로`). `button.quick-chip[data-target][data-key][data-text]` 구조.
@@ -44,7 +46,47 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
   - textarea `input` 이벤트에서 값이 칩 문구와 같을 때만 선택 상태 유지(직접 수정하면 해제). 무료 → 심층 전환 시 값·선택 상태가 그대로 이어진다.
   - CSS `.quick-grid`: 모바일 390px 2×2, 640px 이상 4열. 칩 문구·질문을 바꾸려면 `index.html`의 `data-text`만 수정하면 된다.
   - 기존 `.example-chip` '예시' 칩 줄은 이 4개 칩으로 대체됐다.
-- 정적 자원 캐시 쿼리스트링은 `?v=5`.
+- 정적 자원 캐시 쿼리스트링은 `?v=6`.
+
+### 전환·리텐션 업그레이드 (PR #2 · 브랜치 `feat/ux-retention-upgrade`)
+
+**① 첫 화면 다이어트 & 중복 제거**
+- 하단 `#pass` 패널을 삭제해 `$2.99` 안내와 이용권 코드 입력을 심층 게이트(`#deep-gate` 안 `#gate-code`) **한 곳**으로 통합. `.gumroad-link`도 1개.
+- 중복이던 「3장 심층 풀이를 보시기 전에」 안내를 `#deep-notice` 하나로 통합. 게이트에는 짧은 한 줄 안내만 둔다.
+- 무료 화면의 긴 개인정보 문구는 핵심 1줄(`.privacy-note`: "이름·생년월일 없이 무료 1장 · 고민은 내 기기에서만 처리") + 접이식 `<details class="privacy-more">`로 이동.
+- 개발자용 AI 연결 설정은 `details#ai-settings`(기본 닫힘, summary "AI 연결 설정 (선택 · 개발자용)").
+- 심층 해금 후 만료일을 보여 줄 `#deep-pass-note` 추가(기존 `#pass-status` 대체).
+
+**② 내 타로 기록장 (localStorage)**
+- 키: **`tarotnote_journal_v1`** — 최신순 배열, 최대 30건(`JOURNAL_MAX`).
+- 항목 구조: `{ id, createdAt, day:'YYYY-MM-DD', type:'one'|'deep'|'daily', typeLabel:'1장'|'3장'|'오늘의 카드', topic, question, cards:[{id,name_ko,orientation:'upright'}], summary, memo }`
+  - 현재 엔진은 모두 정방향(`upright`)이며 화면에는 `정방향`으로 표시. 역방향을 도입하면 `orientation:'reversed'`로 저장하면 된다.
+  - 저장 시점: 무료 1장 `pickFree → recordFree()`, 3장 `runDeep → finish → recordDeep()`, 오늘의 카드 `drawDaily()`(같은 날 1회만).
+- UI: `#journal` 패널 — `#journal-count`, 최근 기록 미리보기 `#journal-latest`(카드 그림·질문·`이 고민 다시 쓰기` 버튼), 접이식 `details#journal-all` 안에 유형 필터 탭(`.journal-tab[data-filter]`)·목록 `#journal-list`·`전체 지우기`(`#journal-clear`, 두 번 클릭 확인).
+- 개별 삭제 `[data-journal-delete]`, 메모 입력 `input[data-journal-memo]`(input 이벤트마다 저장, 미리보기/목록 동기화).
+- 30건 초과 시 오래된 항목부터 잘라냄.
+
+**③ 오늘의 카드 (하루 1장 고정)**
+- 키: **`tarotnote_daily_v1`** = `{ date:'YYYY-MM-DD', cardId:'major-XX' }`.
+- `dailyCardIdFor(dateKey)` = FNV-1a 해시(Date) % 22 → 같은 날에는 항상 같은 카드. 저장된 날짜가 오늘이면 새로고침해도 `#daily-result`가 그대로 표시됨.
+- 버튼 `#daily-draw` (오늘 이미 뽑았으면 "오늘의 카드 다시 보기").
+
+**④ 결과 공유 (PNG · 링크)**
+- 각 결과의 `.share-box[data-share-box]` 안에 `[data-share-png]`(결과 이미지 저장) / `[data-share-link]`(링크 복사) 버튼, 상태줄 `[data-share-status]`.
+- 공유 데이터는 `state.share[scope]` (`scope`: `free` | `daily` | `deep`), `{ scope, badge, date, title, subtitle, cards:[{id,name_ko,name_en,image}], lines:[2줄], linkCards:[id...] }`.
+- PNG: `buildShareCanvas(payload, images)` → 1080×1350 `<canvas>`. 카드 이미지는 같은 출처(`images/rws-XX.jpg`)에서 `new Image()`로 읽어 그리므로 CORS taint 없음. `toBlob('image/png')` → `<a download="tarotnote-YYYYMMDD-scope.png">`. 캔버스 미지원 환경에서는 상태줄에 안내만 표시.
+- 링크: `shareUrlFor(payload)` = `https://tarotnotekr.github.io/?cards=<id1,id2,id3>` (질문은 URL에 담지 않음). `navigator.clipboard.writeText` → 실패 시 `execCommand('copy')` 폴백 → `#toast` 피드백.
+- 공유 링크로 진입하면 `initSharedBanner()`가 `#shared-banner`에 카드 이름·그림을 보여 준다.
+- 테스트용 훅: `window.TarotNoteApp = { dateKey, dailyCardIdFor, shareUrlFor, JOURNAL_KEY, DAILY_KEY }`.
+
+**테스트 명령**
+```bash
+python3 tools/validate.py
+node tools/test_engine.js
+node tools/test_dom.js            # jsdom이 NODE_PATH에 있을 때
+JSDOM_MODULE=/workspace/.node_tmp/node_modules/jsdom/lib/api.js node tools/test_dom.js  # ESM import는 NODE_PATH 미적용
+```
+`tools/test_dom.js`는 위 기능(중복 제거, 기록장 저장·메모·삭제·전체 지우기, 오늘의 카드 고정·새로고침 복원, 공유 링크 복사, AI 설정 기본 닫힘, `?cards=` 공유 배너)을 검증한다.
 
 ---
 
@@ -110,7 +152,8 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 
 ## 5. 다음 작업 체크리스트
 
-- [x] **전환 개선 1차**: 가격 비교 문구 + 고민별 빠른 시작 칩 4개 — PR #1 (`feat/conversion-copy-and-topic-chips`, `main` 미머지)
+- [x] **전환 개선 1차**: 가격 비교 문구 + 고민별 빠른 시작 칩 4개 — PR #1 (`feat/conversion-copy-and-topic-chips`, `main` 머지됨 `e8ce403`)
+- [x] **전환·리텐션 업그레이드**: 첫 화면 다이어트/중복 제거, 내 타로 기록장, 오늘의 카드 고정, 결과 PNG 저장·링크 복사, `CODEX_HANDOFF.md` 갱신 — PR #2 (`feat/ux-retention-upgrade`)
 - [ ] **공격적 홍보 확장**: 숏츠 4탄 이후 정기 발행(연애·직장·선택장애 등 고민 유형 시리즈), 설명란 첫 줄에 새 주소 고정, 프로필/커뮤니티 게시물/고정 댓글로 `https://tarotnotekr.github.io/` 유입, X·인스타·블로그 등 외부 채널로 확산
 - [ ] **유튜브 채널 인증**: 외부 링크 클릭 활성화(1회성 검증) + 댓글 고정용 고급 기능 인증, 2·3탄 공개(12/21 19:00, 12/22 19:00) 후 설명란·링크 표시 정상 확인 및 고정 댓글 게시
 - [ ] **Claude API 연동**: Anthropic Console 결제/조직 세팅 → 프록시(`API_ENDPOINT`) 구축으로 API 키 숨김 → 샘플 A/B/C와 실제 질문으로 심층 풀이 품질 점검, 20초 타임아웃·폴백 동작 확인

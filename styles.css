@@ -262,11 +262,272 @@ textarea:focus, input:focus, select:focus {
   color: #fdf8ef;
 }
 
+.privacy-row { margin: 0 0 16px; }
 .privacy-note {
   font-size: 12.5px;
   color: var(--ink-faint);
-  margin: 0 0 16px;
+  margin: 0;
   line-height: 1.6;
+}
+.privacy-more { margin-top: 4px; }
+.privacy-more summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ink-faint);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.privacy-more p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--ink-faint);
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+/* ── 오늘의 카드 ── */
+.daily-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: linear-gradient(170deg, #fdf5e8, var(--panel-2));
+  border: 1px solid #ead9bb;
+  border-radius: 16px;
+  padding: 13px 14px;
+  margin: 0 0 16px;
+}
+.daily-copy { flex: 1; min-width: 170px; }
+.daily-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent-deep);
+  line-height: 1.4;
+}
+.daily-sub {
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--ink-faint);
+  margin-left: 6px;
+}
+.daily-hint { margin: 2px 0 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.5; word-break: keep-all; }
+.daily-result {
+  margin: 0 0 18px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  padding: 14px;
+  animation: card-in 0.4s ease both;
+}
+.daily-result .reveal-grid { background: transparent; border: 0; padding: 0; }
+.daily-result .daily-note { margin: 10px 0 0; font-size: 14.5px; line-height: 1.8; word-break: keep-all; color: var(--ink); }
+
+/* ── 공유 (PNG 저장 · 링크 복사) ── */
+.share-box { margin-top: 2px; }
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.share-row .btn { flex: 1 1 auto; }
+.share-status { margin: 6px 0 0; font-size: 12px; color: var(--ink-faint); min-height: 0; }
+.share-status:empty { display: none; }
+
+/* ── 공유받은 카드 배너 ── */
+.shared-banner {
+  background: var(--panel);
+  border: 1px solid var(--line-soft);
+  border-left: 4px solid var(--accent-2);
+  border-radius: 16px;
+  box-shadow: var(--shadow-soft);
+  padding: 14px 16px;
+  margin: 0 0 18px;
+}
+.shared-kicker { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.12em; font-weight: 700; color: var(--accent-2); }
+.shared-cards { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.shared-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 8px 12px 8px 8px;
+  min-width: 0;
+}
+.shared-card .tarot-art { width: 46px; }
+.shared-card b { display: block; font-family: var(--serif); font-size: 14px; line-height: 1.3; }
+.shared-card small { display: block; font-size: 10.5px; color: var(--ink-faint); }
+.shared-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+
+/* ── 내 타로 기록장 ── */
+.journal-panel { border-top: 3px solid var(--accent-2); }
+.journal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.journal-head h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+.journal-count {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-deep);
+  background: #fbf1df;
+  border: 1px solid #ead9bb;
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+.journal-empty { margin: 8px 0 0; }
+.journal-latest { margin-top: 10px; }
+.journal-latest-label {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-2);
+  letter-spacing: 0.04em;
+}
+.journal-all { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 12px; }
+.journal-all summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--accent-deep);
+  padding: 2px 0;
+}
+.journal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+.journal-tab {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink-soft);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.journal-tab.is-active,
+.journal-tab[aria-selected="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fdf8ef;
+}
+.journal-list { margin-top: 8px; }
+.journal-entry {
+  background: #fffdf8;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  padding: 12px 13px;
+  margin-bottom: 10px;
+  box-shadow: var(--shadow-soft);
+}
+.journal-entry.is-latest { background: var(--panel-2); }
+.je-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.je-arts { display: flex; gap: 10px; margin: 10px 0 2px; }
+.je-arts .tarot-art { animation: none; }
+.je-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #fdf8ef;
+  background: var(--accent);
+  line-height: 1.5;
+}
+.je-badge-one { background: var(--accent); }
+.je-badge-deep { background: #4c3c7a; }
+.je-badge-daily { background: var(--accent-2); }
+.je-date { font-size: 12px; color: var(--ink-faint); }
+.je-del {
+  margin-left: auto;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-faint);
+  font-family: var(--sans);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+.je-del:hover { color: #a03a2a; background: rgba(160, 58, 42, 0.07); }
+.je-q {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+  word-break: keep-all;
+  padding-left: 9px;
+  border-left: 3px solid var(--line);
+}
+.je-cards { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-soft); font-weight: 600; }
+.je-summary { margin: 4px 0 0; font-size: 13.5px; line-height: 1.7; color: var(--ink-soft); word-break: keep-all; }
+.je-memo-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.je-memo {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px !important;
+  padding: 8px 10px !important;
+}
+.je-reuse {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--accent-deep);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.journal-clear-row { margin-top: 10px; }
+#journal-clear.is-confirm { border-color: #a03a2a; color: #a03a2a; }
+
+/* ── 토스트 ── */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 50;
+  max-width: min(90vw, 420px);
+  background: rgba(43, 36, 28, 0.94);
+  color: #fbf7ef;
+  font-size: 13.5px;
+  line-height: 1.5;
+  padding: 10px 16px;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(43, 36, 28, 0.28);
+  text-align: center;
+  animation: toast-in 0.2s ease both;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
 }
 
 /* ── Deck ── */
@@ -614,15 +875,14 @@ textarea:focus, input:focus, select:focus {
 .code-row input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 0.04em; }
 .code-row .btn { flex: none; }
 
-.pass-panel { border-top: 3px solid var(--accent-2); }
-.pass-head h2 { margin: 0 0 10px; font-family: var(--serif); font-size: 22px; line-height: 1.35; }
-.pass-panel .btn.primary { display: inline-flex; }
 .fine { font-size: 12.5px; color: var(--ink-faint); line-height: 1.65; margin: 8px 0 0; }
 
 .status-line { font-size: 13px; margin: 8px 0 0; min-height: 0; color: var(--ink-soft); line-height: 1.6; }
 .status-line.is-ok { color: var(--ok); font-weight: 600; }
 .status-line.is-error { color: #a03a2a; }
 .status-line.is-loading { color: var(--warn); }
+.pass-inline:empty { display: none; }
+.pass-inline { margin: 0 0 12px; font-size: 12.5px; }
 
 /* ── Buttons ── */
 .btn {
@@ -778,6 +1038,10 @@ textarea:focus, input:focus, select:focus {
   .tarot-art.big { width: 176px; }
   .ai-grid { grid-template-columns: 1fr; gap: 4px; }
   .ai-grid .field-label { margin-top: 6px; }
+  .daily-row { flex-direction: column; align-items: stretch; }
+  .daily-row .btn { align-self: flex-start; }
+  .journal-head { flex-direction: column; gap: 6px; }
+  .share-row .btn { flex: 1 1 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

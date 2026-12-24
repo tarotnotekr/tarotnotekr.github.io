@@ -7,6 +7,10 @@
   var CFG = window.TAROTNOTE_CONFIG || {};
   var CARDS = window.TAROT_CARDS || [];
   var PASS_KEY = 'tarotnote_pass_v1';
+  var JOURNAL_KEY = 'tarotnote_journal_v1';
+  var DAILY_KEY = 'tarotnote_daily_v1';
+  var JOURNAL_MAX = 30;
+  var SITE_URL = 'https://tarotnotekr.github.io/';
   var DAY_MS = 86400000;
 
   function $(id) { return document.getElementById(id); }
@@ -27,7 +31,11 @@
       fallback: false, fallbackReason: '', loading: false,
       followupUsed: false, followupLoading: false, followupResult: null
     },
-    pass: null
+    pass: null,
+    journal: [],
+    journalFilter: 'all',
+    daily: null,
+    share: {}
   };
 
   /* ── 심층 패스(이용권) ── */
@@ -54,6 +62,19 @@
   function formatDate(ts) {
     var d = new Date(ts);
     return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function dateKey(d) {
+    d = d || new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function formatStamp(ts) {
+    var d = new Date(ts);
+    return dateKey(d) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function formatDotDate(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate());
   }
 
   /* ── 유틸 ── */
@@ -212,6 +233,7 @@
     renderFreeResult();
     $('free-reset').hidden = false;
     scrollToEl($('free-picked'));
+    recordFree();
   }
 
   function resetFree() {
@@ -221,7 +243,21 @@
     $('free-picked').hidden = true;
     $('free-picked').innerHTML = '';
     $('result-free').innerHTML = '';
+    delete state.share.free;
     renderDeckFree();
+  }
+
+  function recordFree() {
+    var card = state.free.card;
+    if (!card) return;
+    var question = $('q-free').value.trim();
+    var res = E.localFree(card, question, state.free.topic);
+    addJournal({
+      type: 'one', typeLabel: '1장', topic: state.free.topic,
+      question: question,
+      cards: [{ id: card.id, name_ko: card.name_ko, orientation: 'upright' }],
+      summary: res.act
+    });
   }
 
   function renderFreeResult() {
@@ -266,6 +302,15 @@
     cardWrap.appendChild(b2);
 
     cardWrap.appendChild(el('p', 'fine', '이 풀이는 이 기기 안에서만 만들었어요. 질문과 카드는 서버로 보내지 않았어요.'));
+
+    state.share.free = {
+      scope: 'free', badge: '무료 · 카드 한 장', date: formatDotDate(Date.now()),
+      title: card.name_ko, subtitle: card.name_en,
+      cards: [{ id: card.id, name_ko: card.name_ko, name_en: card.name_en, image: card.image }],
+      lines: [firstSentence(res.view, 72), res.act],
+      linkCards: [card.id]
+    };
+    cardWrap.appendChild(shareBox('free'));
 
     var deepBtn = el('button', 'btn outline', '카드 세 장으로 더 깊이 보기 →');
     deepBtn.type = 'button';
@@ -441,6 +486,7 @@
       renderDeepSlots();
       renderDeepResult();
       scrollToEl($('result-deep'));
+      recordDeep();
     };
 
     var p = AI.requestDeep(input);
@@ -592,7 +638,34 @@
       card.appendChild(ans);
     }
 
+    var deepCards = state.deep.input.cards.map(function (c) {
+      var d = E.getCard(c.id);
+      return { id: d.id, name_ko: d.name_ko, name_en: d.name_en, image: d.image };
+    });
+    state.share.deep = {
+      scope: 'deep', badge: '심층 · 카드 세 장', date: formatDotDate(Date.now()),
+      title: r.headline, subtitle: deepCards.map(function (c) { return c.name_ko; }).join(' · '),
+      cards: deepCards,
+      lines: [firstSentence(r.pattern, 72), '다음 행동 · ' + r.next_action.title],
+      linkCards: deepCards.map(function (c) { return c.id; })
+    };
+    card.appendChild(shareBox('deep'));
+
     out.appendChild(card);
+  }
+
+  function recordDeep() {
+    var r = state.deep.reading;
+    var input = state.deep.input;
+    if (!r || !input) return;
+    addJournal({
+      type: 'deep', typeLabel: '3장', topic: input.topic,
+      question: input.question,
+      cards: input.cards.map(function (c) {
+        return { id: c.id, name_ko: c.name_ko, orientation: c.orientation || 'upright' };
+      }),
+      summary: r.headline
+    });
   }
 
   function submitFollowup(text) {
@@ -659,7 +732,7 @@
       text = '아직 심층 패스가 열려 있지 않아요. 이용권 코드가 있다면 위에 입력해 주세요.';
       cls = '';
     }
-    ['pass-status', 'gate-status'].forEach(function (id) {
+    ['gate-status', 'deep-pass-note'].forEach(function (id) {
       var node = $(id);
       if (node) { node.textContent = text; node.className = 'status-line' + (cls ? ' ' + cls : ''); }
     });
@@ -767,6 +840,611 @@
     }
   }
 
+  /* ── 오늘의 카드 (하루 1장 고정) ── */
+  function dailyCardIdFor(key) {
+    // 날짜 문자열을 시드로 22장 중 한 장을 고정 선택 (FNV-1a)
+    var h = 2166136261;
+    for (var i = 0; i < key.length; i++) {
+      h ^= key.charCodeAt(i);
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    var ids = CARDS.map(function (c) { return c.id; });
+    return ids.length ? ids[h % ids.length] : null;
+  }
+
+  function loadDaily() {
+    try {
+      var raw = localStorage.getItem(DAILY_KEY);
+      if (!raw) return null;
+      var d = JSON.parse(raw);
+      if (d && d.date && d.cardId && E.getCard(d.cardId)) return d;
+    } catch (e) {}
+    return null;
+  }
+
+  function drawDaily() {
+    var today = dateKey();
+    var saved = loadDaily();
+    var isNew = !(saved && saved.date === today);
+    var entry = isNew ? { date: today, cardId: dailyCardIdFor(today) } : saved;
+    if (isNew) {
+      try { localStorage.setItem(DAILY_KEY, JSON.stringify(entry)); } catch (e) {}
+    }
+    state.daily = entry;
+    renderDaily();
+    if (isNew) {
+      var card = E.getCard(entry.cardId);
+      if (card) {
+        addJournal({
+          type: 'daily', typeLabel: '오늘의 카드', topic: '오늘',
+          question: '',
+          cards: [{ id: card.id, name_ko: card.name_ko, orientation: 'upright' }],
+          summary: card.free.act
+        });
+      }
+    }
+    scrollToEl($('daily-result'));
+  }
+
+  function renderDaily() {
+    var wrap = $('daily-result');
+    if (!wrap) return;
+    if (!state.daily) { wrap.hidden = true; wrap.innerHTML = ''; return; }
+    var card = E.getCard(state.daily.cardId);
+    if (!card) { wrap.hidden = true; return; }
+    var res = E.localFree(card, '', '오늘');
+    wrap.innerHTML = '';
+    var grid = el('div', 'reveal-grid');
+    grid.appendChild(cardArtEl(card, 'big'));
+    var info = el('div', 'reveal-info');
+    info.appendChild(el('p', 'reveal-eyebrow', '오늘의 카드 · ' + state.daily.date));
+    var name = el('h2', 'reveal-name', card.name_ko);
+    name.appendChild(el('small', '', card.name_en));
+    info.appendChild(name);
+    info.appendChild(el('p', 'reveal-symbols', card.symbols.join(' · ')));
+    grid.appendChild(info);
+    wrap.appendChild(grid);
+    wrap.appendChild(el('p', 'daily-note', res.view));
+    wrap.appendChild(el('p', 'daily-note', '오늘 해볼 일 · ' + res.act));
+    state.share.daily = {
+      scope: 'daily', badge: '오늘의 카드 · ' + state.daily.date, date: formatDotDate(Date.now()),
+      title: card.name_ko, subtitle: card.name_en,
+      cards: [{ id: card.id, name_ko: card.name_ko, name_en: card.name_en, image: card.image }],
+      lines: [firstSentence(res.view, 72), res.act],
+      linkCards: [card.id]
+    };
+    wrap.appendChild(shareBox('daily'));
+    wrap.hidden = false;
+    $('daily-draw').textContent = '오늘의 카드 다시 보기';
+  }
+
+  /* ── 내 타로 기록장 (localStorage) ── */
+  function loadJournal() {
+    try {
+      var raw = localStorage.getItem(JOURNAL_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(arr)) arr = [];
+      return arr.filter(function (e) { return e && e.id && Array.isArray(e.cards); }).slice(0, JOURNAL_MAX);
+    } catch (e) { return []; }
+  }
+  function saveJournal() {
+    try { localStorage.setItem(JOURNAL_KEY, JSON.stringify(state.journal.slice(0, JOURNAL_MAX))); } catch (e) {}
+  }
+  function addJournal(data) {
+    var now = Date.now();
+    var entry = {
+      id: 'j' + now + '-' + Math.floor(Math.random() * 1000),
+      createdAt: now,
+      day: dateKey(new Date(now)),
+      type: data.type,
+      typeLabel: data.typeLabel,
+      topic: data.topic || '',
+      question: (data.question || '').slice(0, 500),
+      cards: data.cards || [],
+      summary: (data.summary || '').slice(0, 220),
+      memo: ''
+    };
+    state.journal.unshift(entry);
+    state.journal = state.journal.slice(0, JOURNAL_MAX);
+    saveJournal();
+    renderJournal();
+    return entry;
+  }
+  function findJournal(id) {
+    for (var i = 0; i < state.journal.length; i++) if (state.journal[i].id === id) return state.journal[i];
+    return null;
+  }
+  function updateJournalMemo(id, text) {
+    var entry = findJournal(id);
+    if (!entry) return;
+    entry.memo = String(text || '').slice(0, 120);
+    saveJournal();
+    var inputs = document.querySelectorAll('[data-journal-memo]');
+    for (var i = 0; i < inputs.length; i++) {
+      if (inputs[i].getAttribute('data-journal-memo') === id && inputs[i].value !== entry.memo) inputs[i].value = entry.memo;
+    }
+  }
+  function deleteJournal(id) {
+    state.journal = state.journal.filter(function (e) { return e.id !== id; });
+    saveJournal();
+    renderJournal();
+    showToast('기록을 삭제했어요.');
+  }
+  function clearJournal() {
+    state.journal = [];
+    saveJournal();
+    renderJournal();
+    showToast('기록장을 비웠어요.');
+  }
+
+  var clearTimer = null;
+  function resetClearConfirm() {
+    var btn = $('journal-clear');
+    if (!btn) return;
+    btn.classList.remove('is-confirm');
+    btn.textContent = '전체 지우기';
+    btn.removeAttribute('data-confirm');
+    if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
+  }
+
+  function journalEntryEl(entry, isLatest) {
+    var art = el('article', 'journal-entry' + (isLatest ? ' is-latest' : ''));
+    art.setAttribute('data-journal-id', entry.id);
+    var head = el('header', 'je-head');
+    var label = entry.typeLabel || (entry.type === 'deep' ? '3장' : entry.type === 'daily' ? '오늘의 카드' : '1장');
+    head.appendChild(el('span', 'je-badge je-badge-' + entry.type, label));
+    head.appendChild(el('span', 'je-date', formatStamp(entry.createdAt) + (entry.topic ? ' · ' + entry.topic : '')));
+    var del = el('button', 'je-del', '삭제');
+    del.type = 'button';
+    del.setAttribute('data-journal-delete', entry.id);
+    del.setAttribute('aria-label', '이 기록 삭제');
+    head.appendChild(del);
+    art.appendChild(head);
+
+    if (isLatest && entry.cards && entry.cards.length) {
+      var arts = el('div', 'je-arts');
+      entry.cards.slice(0, 3).forEach(function (c) {
+        var card = E.getCard(c.id);
+        if (card) {
+          var a = cardArtEl(card, 'thumb');
+          a.style.width = '64px';
+          arts.appendChild(a);
+        }
+      });
+      art.appendChild(arts);
+    }
+
+    if (entry.question) {
+      var q = entry.question.length > 120 ? entry.question.slice(0, 119) + '…' : entry.question;
+      art.appendChild(el('p', 'je-q', '“' + q + '”'));
+    }
+    var names = (entry.cards || []).map(function (c) {
+      return (c.name_ko || c.id) + (c.orientation === 'reversed' ? '(역방향)' : '(정방향)');
+    }).join(' · ');
+    if (names) art.appendChild(el('p', 'je-cards', names));
+    if (entry.summary) art.appendChild(el('p', 'je-summary', entry.summary));
+
+    var row = el('div', 'je-memo-row');
+    var inputId = 'memo-' + (isLatest ? 'latest-' : '') + entry.id;
+    var lbl = el('label', 'sr-only', '한 줄 메모');
+    lbl.setAttribute('for', inputId);
+    row.appendChild(lbl);
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    inp.id = inputId;
+    inp.className = 'je-memo';
+    inp.maxLength = 120;
+    inp.placeholder = '한 줄 메모 (예: 오늘 해볼 일)';
+    inp.value = entry.memo || '';
+    inp.setAttribute('data-journal-memo', entry.id);
+    row.appendChild(inp);
+    art.appendChild(row);
+
+    if (isLatest && entry.question) {
+      var reuse = el('button', 'je-reuse', '이 고민 다시 쓰기');
+      reuse.type = 'button';
+      reuse.setAttribute('data-journal-reuse', entry.id);
+      art.appendChild(reuse);
+    }
+    return art;
+  }
+
+  function renderJournal() {
+    var list = state.journal;
+    var count = $('journal-count');
+    if (!count) return;
+    count.textContent = list.length + '개';
+    var empty = $('journal-empty');
+    if (empty) empty.hidden = list.length > 0;
+
+    var latestBox = $('journal-latest');
+    latestBox.innerHTML = '';
+    if (list.length) {
+      latestBox.appendChild(el('p', 'journal-latest-label', '최근 기록'));
+      latestBox.appendChild(journalEntryEl(list[0], true));
+      latestBox.hidden = false;
+    } else {
+      latestBox.hidden = true;
+    }
+
+    var summary = $('journal-all-summary');
+    if (summary) summary.textContent = '전체 기록 보기 (' + list.length + ')';
+    var filtered = list.filter(function (e) { return state.journalFilter === 'all' || e.type === state.journalFilter; });
+    var box = $('journal-list');
+    box.innerHTML = '';
+    filtered.forEach(function (entry) { box.appendChild(journalEntryEl(entry, false)); });
+    var le = $('journal-list-empty');
+    if (le) le.hidden = filtered.length > 0;
+    var clearBtn = $('journal-clear');
+    if (clearBtn) {
+      clearBtn.hidden = list.length === 0;
+      if (!list.length) resetClearConfirm();
+    }
+  }
+
+  /* ── 공유 (PNG 저장 · 링크 복사) ── */
+  function firstSentence(text, max) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
+    var m = t.match(/^.*?[.!?。]\s?/);
+    if (m && m[0].length >= 12) t = m[0].trim();
+    if (max && t.length > max) t = t.slice(0, max - 1) + '…';
+    return t;
+  }
+
+  function shareBox(scope) {
+    var box = el('div', 'share-box');
+    box.setAttribute('data-share-box', scope);
+    var row = el('div', 'share-row');
+    var png = el('button', 'btn outline small', '결과 이미지 저장 (PNG)');
+    png.type = 'button';
+    png.setAttribute('data-share-png', scope);
+    var link = el('button', 'btn ghost small', '링크 복사');
+    link.type = 'button';
+    link.setAttribute('data-share-link', scope);
+    row.appendChild(png);
+    row.appendChild(link);
+    box.appendChild(row);
+    var status = el('p', 'share-status', '');
+    status.setAttribute('data-share-status', scope);
+    status.setAttribute('aria-live', 'polite');
+    box.appendChild(status);
+    return box;
+  }
+
+  function shareUrlFor(payload) {
+    var ids = (payload && payload.linkCards ? payload.linkCards : []).join(',');
+    return SITE_URL + '?cards=' + encodeURIComponent(ids);
+  }
+
+  var toastTimer = null;
+  function showToast(msg) {
+    var t = $('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, 2400);
+  }
+
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand && document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) { return false; }
+  }
+
+  function copyText(text) {
+    return new Promise(function (resolve) {
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text).then(function () { resolve(true); }, function () { resolve(fallbackCopy(text)); });
+          return;
+        }
+      } catch (e) {}
+      resolve(fallbackCopy(text));
+    });
+  }
+
+  function shareLink(scope) {
+    var payload = state.share[scope];
+    if (!payload) return;
+    var url = shareUrlFor(payload);
+    copyText(url).then(function (ok) {
+      var st = document.querySelector('[data-share-status="' + scope + '"]');
+      if (st) st.textContent = ok ? '링크를 복사했어요.' : '링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요.';
+      showToast(ok ? '링크를 복사했어요.' : '링크 복사에 실패했어요.');
+    });
+  }
+
+  function loadImage(src) {
+    return new Promise(function (resolve) {
+      try {
+        var img = new Image();
+        img.onload = function () { resolve(img); };
+        img.onerror = function () { resolve(null); };
+        img.src = src;
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    var rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function wrapLines(ctx, text, maxWidth, maxLines) {
+    var words = String(text || '').split(/\s+/).filter(Boolean);
+    var lines = [];
+    var cur = '';
+    function pushChars(word) {
+      var s = '';
+      for (var i = 0; i < word.length; i++) {
+        var test = s + word.charAt(i);
+        if (ctx.measureText(test).width <= maxWidth || !s) { s = test; }
+        else { lines.push(s); s = word.charAt(i); }
+      }
+      return s;
+    }
+    for (var i = 0; i < words.length; i++) {
+      var test = cur ? cur + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width <= maxWidth) { cur = test; continue; }
+      if (cur) lines.push(cur);
+      if (ctx.measureText(words[i]).width > maxWidth) cur = pushChars(words[i]);
+      else cur = words[i];
+    }
+    if (cur) lines.push(cur);
+    if (lines.length > maxLines) {
+      lines = lines.slice(0, maxLines);
+      var last = lines[maxLines - 1];
+      while (last.length > 1 && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
+      lines[maxLines - 1] = last + '…';
+    }
+    return lines;
+  }
+
+  /* 결과 카드 PNG: 1080 × 1350 */
+  function buildShareCanvas(payload, images) {
+    var W = 1080, H = 1350;
+    var cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    var ctx = cv.getContext('2d');
+    var serif = '"Noto Serif KR", Georgia, "Times New Roman", serif';
+    var sans = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
+
+    // 배경 (종이 느낌)
+    var bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#f7f0e2');
+    bg.addColorStop(1, '#efe4d0');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(185, 139, 78, 0.12)';
+    ctx.beginPath(); ctx.arc(90, 60, 220, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(122, 59, 42, 0.07)';
+    ctx.beginPath(); ctx.arc(1030, 1280, 260, 0, Math.PI * 2); ctx.fill();
+
+    // 프레임
+    ctx.strokeStyle = 'rgba(122, 59, 42, 0.35)';
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, 34, 34, W - 68, H - 68, 28);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // 상단 브랜드
+    ctx.fillStyle = '#7a3b2a';
+    ctx.font = '600 27px ' + serif;
+    ctx.fillText('타로노트 · 카드 한 장, 생각 한 줄', W / 2, 94);
+
+    // 배지
+    var badge = String(payload.badge || '');
+    ctx.font = '700 25px ' + sans;
+    var bw = ctx.measureText(badge).width + 56;
+    ctx.fillStyle = '#7a3b2a';
+    roundRectPath(ctx, W / 2 - bw / 2, 132, bw, 52, 26);
+    ctx.fill();
+    ctx.fillStyle = '#fdf8ef';
+    ctx.fillText(badge, W / 2, 159);
+
+    // 날짜
+    ctx.fillStyle = '#8c7f6d';
+    ctx.font = '400 23px ' + sans;
+    ctx.fillText(String(payload.date || ''), W / 2, 214);
+
+    // 카드 그리기
+    var cards = payload.cards || [];
+    var n = Math.min(cards.length, 3);
+    var cw = n <= 1 ? 372 : 264;
+    var ch = Math.round(cw * 602 / 350);
+    var gap = n <= 1 ? 0 : 36;
+    var totalW = n * cw + (n - 1) * gap;
+    var startX = Math.round((W - totalW) / 2);
+    var cardY = n <= 1 ? 250 : 262;
+
+    for (var i = 0; i < n; i++) {
+      var c = cards[i];
+      var x = startX + i * (cw + gap);
+      var y = cardY;
+      // 카드 뒤 종이 테두리
+      ctx.save();
+      ctx.shadowColor = 'rgba(70, 48, 22, 0.22)';
+      ctx.shadowBlur = 26;
+      ctx.shadowOffsetY = 12;
+      ctx.fillStyle = '#fbf7ef';
+      roundRectPath(ctx, x - 8, y - 8, cw + 16, ch + 16, 16);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      roundRectPath(ctx, x, y, cw, ch, 10);
+      ctx.clip();
+      var img = images[i];
+      if (img && img.naturalWidth) {
+        // cover crop
+        var ir = img.naturalWidth / img.naturalHeight;
+        var br = cw / ch;
+        var sw, sh, sx, sy;
+        if (ir > br) { sh = img.naturalHeight; sw = sh * br; sx = (img.naturalWidth - sw) / 2; sy = 0; }
+        else { sw = img.naturalWidth; sh = sw / br; sx = 0; sy = (img.naturalHeight - sh) / 2; }
+        ctx.drawImage(img, sx, sy, sw, sh, x, y, cw, ch);
+      } else {
+        var g2 = ctx.createLinearGradient(x, y, x + cw, y + ch);
+        g2.addColorStop(0, '#3b3458');
+        g2.addColorStop(1, '#2c2740');
+        ctx.fillStyle = g2;
+        ctx.fillRect(x, y, cw, ch);
+        ctx.fillStyle = '#e8c98d';
+        ctx.font = '400 ' + Math.round(cw * 0.3) + 'px ' + serif;
+        ctx.fillText('✦', x + cw / 2, y + ch / 2 - 20);
+        ctx.font = '700 ' + Math.round(cw * 0.13) + 'px ' + serif;
+        ctx.fillText(String(c.name_ko || ''), x + cw / 2, y + ch / 2 + cw * 0.22);
+      }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(169, 119, 63, 0.55)';
+      ctx.lineWidth = 2;
+      roundRectPath(ctx, x, y, cw, ch, 10);
+      ctx.stroke();
+    }
+
+    var afterCards = cardY + ch + 8;
+    var y0 = afterCards + 58;
+
+    // 제목
+    var isMulti = n > 1;
+    var title = String(payload.title || '');
+    ctx.fillStyle = '#2b241c';
+    var titleSize = isMulti ? 46 : 64;
+    ctx.font = '700 ' + titleSize + 'px ' + serif;
+    var tLines = wrapLines(ctx, title, W - 180, isMulti ? 2 : 1);
+    var ty = y0;
+    tLines.forEach(function (line) {
+      ctx.fillText(line, W / 2, ty);
+      ty += titleSize + 16;
+    });
+
+    // 부제 (카드 이름들 / 영문명)
+    if (payload.subtitle) {
+      ctx.fillStyle = '#8c7f6d';
+      ctx.font = isMulti ? '500 26px ' + sans : '400 28px ' + serif;
+      var subLines = wrapLines(ctx, payload.subtitle, W - 200, 1);
+      ctx.fillText(subLines[0] || '', W / 2, ty + 2);
+      ty += 46;
+    }
+
+    // 핵심 문구 2줄
+    var lines = (payload.lines || []).slice(0, 2);
+    var ly = ty + 48;
+    ctx.fillStyle = '#5f5345';
+    ctx.font = '500 31px ' + sans;
+    for (var li = 0; li < lines.length; li++) {
+      var lw = wrapLines(ctx, lines[li], W - 200, 2);
+      for (var lj = 0; lj < lw.length; lj++) {
+        if (ly > 1228) break;
+        ctx.fillText(lw[lj], W / 2, ly);
+        ly += 48;
+      }
+      ly += 8;
+    }
+
+    // 하단 주소
+    ctx.fillStyle = '#7a3b2a';
+    ctx.font = '700 30px ' + serif;
+    ctx.fillText('tarotnotekr.github.io', W / 2, 1266);
+    ctx.fillStyle = '#8c7f6d';
+    ctx.font = '400 20px ' + sans;
+    ctx.fillText('카드는 결론이 아니라 질문이에요', W / 2, 1306);
+    return cv;
+  }
+
+  function sharePng(scope) {
+    var payload = state.share[scope];
+    if (!payload) return;
+    var statusEl = document.querySelector('[data-share-status="' + scope + '"]');
+    var setSt = function (msg) { if (statusEl) statusEl.textContent = msg; };
+
+    var cv0;
+    var ctx0;
+    try {
+      cv0 = document.createElement('canvas');
+      ctx0 = cv0.getContext ? cv0.getContext('2d') : null;
+    } catch (e) { ctx0 = null; }
+    if (!ctx0) { setSt('이 브라우저에서는 이미지 저장을 지원하지 않아요.'); return; }
+
+    setSt('이미지를 만들고 있어요...');
+    Promise.all(payload.cards.map(function (c) { return c.image ? loadImage(c.image) : Promise.resolve(null); }))
+      .then(function (imgs) {
+        var cv = buildShareCanvas(payload, imgs);
+        var name = 'tarotnote-' + dateKey().replace(/-/g, '') + '-' + scope + '.png';
+        var trigger = function (href, revoke) {
+          var a = document.createElement('a');
+          a.href = href;
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          if (revoke) setTimeout(function () { try { URL.revokeObjectURL(href); } catch (e) {} }, 4000);
+        };
+        try {
+          if (typeof cv.toBlob === 'function') {
+            cv.toBlob(function (blob) {
+              if (!blob) { setSt('이미지를 저장하지 못했어요.'); return; }
+              try { trigger(URL.createObjectURL(blob), true); } catch (e) { trigger(cv.toDataURL('image/png'), false); }
+              setSt('결과 이미지를 저장했어요. (PNG)');
+              showToast('결과 이미지를 저장했어요.');
+            }, 'image/png');
+          } else {
+            trigger(cv.toDataURL('image/png'), false);
+            setSt('결과 이미지를 저장했어요. (PNG)');
+            showToast('결과 이미지를 저장했어요.');
+          }
+        } catch (e) {
+          setSt('이미지를 저장하지 못했어요.');
+        }
+      });
+  }
+
+  /* ── 공유받은 카드 배너 (?cards=...) ── */
+  function initSharedBanner() {
+    var raw = '';
+    try {
+      var qs = new URLSearchParams(window.location.search || '');
+      raw = qs.get('cards') || '';
+    } catch (e) { return; }
+    if (!raw) return;
+    var ids = raw.split(',').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
+    var cards = ids.map(function (id) { return E.getCard(id); }).filter(Boolean);
+    if (!cards.length) return;
+    var box = $('shared-cards');
+    if (!box) return;
+    box.innerHTML = '';
+    cards.forEach(function (c) {
+      var item = el('div', 'shared-card');
+      var a = cardArtEl(c, 'thumb');
+      a.style.width = '48px';
+      item.appendChild(a);
+      var txt = el('div');
+      txt.appendChild(el('b', '', c.name_ko));
+      txt.appendChild(el('small', '', c.name_en));
+      item.appendChild(txt);
+      box.appendChild(item);
+    });
+    $('shared-banner').hidden = false;
+  }
+
   /* ── 초기화 ── */
   function applyConfig() {
     var links = document.querySelectorAll('.gumroad-link');
@@ -809,11 +1487,17 @@
     $('deep-run').addEventListener('click', runDeep);
 
     $('gate-redeem').addEventListener('click', function () { redeemCode($('gate-code'), 'gate-status'); });
-    $('pass-redeem').addEventListener('click', function () { redeemCode($('pass-code'), 'pass-status'); });
     $('gate-code').addEventListener('keydown', function (e) { if (e.key === 'Enter') redeemCode($('gate-code'), 'gate-status'); });
-    $('pass-code').addEventListener('keydown', function (e) { if (e.key === 'Enter') redeemCode($('pass-code'), 'pass-status'); });
 
-    // 결과 안의 버튼(모드 전환·꼬리질문 칩·보내기·다시 뽑기)
+    $('daily-draw').addEventListener('click', drawDaily);
+
+    $('shared-dismiss').addEventListener('click', function () { $('shared-banner').hidden = true; });
+    $('shared-go').addEventListener('click', function () {
+      setMode('free');
+      scrollToEl($('deck-free'));
+    });
+
+    // 결과 안의 버튼(모드 전환·꼬리질문 칩·보내기·다시 뽑기·공유·기록장)
     document.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
@@ -826,6 +1510,60 @@
         resetDeep();
         scrollToEl($('deep-slots'));
         return;
+      }
+      var sPng = t.closest('[data-share-png]');
+      if (sPng) { sharePng(sPng.getAttribute('data-share-png')); return; }
+      var sLink = t.closest('[data-share-link]');
+      if (sLink) { shareLink(sLink.getAttribute('data-share-link')); return; }
+
+      var jTab = t.closest('.journal-tab');
+      if (jTab) {
+        state.journalFilter = jTab.getAttribute('data-filter') || 'all';
+        var tabs = document.querySelectorAll('.journal-tab');
+        for (var i = 0; i < tabs.length; i++) {
+          var on = tabs[i] === jTab;
+          tabs[i].classList.toggle('is-active', on);
+          tabs[i].setAttribute('aria-selected', String(on));
+        }
+        renderJournal();
+        return;
+      }
+      var jDel = t.closest('[data-journal-delete]');
+      if (jDel) { deleteJournal(jDel.getAttribute('data-journal-delete')); return; }
+      var jReuse = t.closest('[data-journal-reuse]');
+      if (jReuse) {
+        var entry = findJournal(jReuse.getAttribute('data-journal-reuse'));
+        if (entry && entry.question) {
+          setMode('free');
+          $('q-free').value = entry.question;
+          syncQuickChips($('q-free'));
+          if (E.TOPICS_FREE.indexOf(entry.topic) >= 0) { state.free.topic = entry.topic; renderTopics('free'); }
+          scrollToEl($('q-free'));
+          try { $('q-free').focus(); } catch (err) {}
+          showToast('최근 고민을 불러왔어요.');
+        }
+        return;
+      }
+      if (t.closest('#journal-clear')) {
+        var btn = $('journal-clear');
+        if (btn.getAttribute('data-confirm') === '1') {
+          clearJournal();
+          resetClearConfirm();
+        } else {
+          btn.setAttribute('data-confirm', '1');
+          btn.classList.add('is-confirm');
+          btn.textContent = '한 번 더 누르면 전체 삭제';
+          if (clearTimer) clearTimeout(clearTimer);
+          clearTimer = setTimeout(resetClearConfirm, 4000);
+        }
+        return;
+      }
+    });
+
+    document.addEventListener('input', function (e) {
+      var t = e.target;
+      if (t && t.getAttribute && t.getAttribute('data-journal-memo')) {
+        updateJournalMemo(t.getAttribute('data-journal-memo'), t.value);
       }
     });
 
@@ -841,6 +1579,10 @@
     state.pass = loadPass();
     applyConfig();
 
+    state.journal = loadJournal();
+    var savedDaily = loadDaily();
+    if (savedDaily && savedDaily.date === dateKey()) state.daily = savedDaily;
+
     state.free.shuffled = shuffle(CARDS.map(function (c) { return c.id; }));
     state.deep.shuffled = shuffle(CARDS.map(function (c) { return c.id; }));
 
@@ -850,9 +1592,19 @@
     renderDeepSlots();
     renderDeepAccess();
     renderPassStatus();
+    renderJournal();
+    if (state.daily) renderDaily();
+    initSharedBanner();
     updateNoticeDynamic();
     initAISettings();
     bindEvents();
+    window.TarotNoteApp = {
+      dateKey: dateKey,
+      dailyCardIdFor: dailyCardIdFor,
+      shareUrlFor: shareUrlFor,
+      JOURNAL_KEY: JOURNAL_KEY,
+      DAILY_KEY: DAILY_KEY
+    };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

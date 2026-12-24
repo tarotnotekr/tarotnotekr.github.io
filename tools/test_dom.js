@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /* 타로노트 화면 동작 점검 (jsdom이 설치된 환경에서만 실행)
    실행: NODE_PATH=<jsdom 경로> node tools/test_dom.js
-   무료 1장 → 심층 게이트 → TAROT30 해금 → 3장 선택 → 심층 풀이 → 꼬리질문 1회 → 종료 안내까지 확인합니다. */
+   (ESM import는 NODE_PATH를 따르지 않으므로 JSDOM_MODULE=<jsdom 경로>도 지원)
+   무료 1장 → 심층 게이트 → TAROT30 해금 → 3장 선택 → 심층 풀이 → 꼬리질문 1회 → 종료 안내,
+   화면 다이어트(중복 제거), 오늘의 카드 고정, 기록장(localStorage) 저장·메모·삭제,
+   공유 링크 복사, AI 설정 기본 닫힘, 새로고침 복원까지 확인합니다. */
 'use strict';
 
 const fs = require('fs');
@@ -29,6 +32,16 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   let fetchCalls = 0;
   window.fetch = function () { fetchCalls++; return Promise.reject(new Error('network disabled in test')); };
 
+  let copied = null;
+  try {
+    Object.defineProperty(window.navigator, 'clipboard', {
+      value: { writeText: (t) => { copied = t; return Promise.resolve(); } },
+      configurable: true
+    });
+  } catch (e) {
+    window.navigator.clipboard = { writeText: (t) => { copied = t; return Promise.resolve(); } };
+  }
+
   const scripts = ['config.js', 'data/samples.js', 'data/cards.js', 'engine.js', 'ai.js', 'app.js'];
   for (const file of scripts) {
     window.eval(fs.readFileSync(path.join(ROOT, file), 'utf8') + '\n//# sourceURL=' + file);
@@ -44,6 +57,9 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   const assert = (cond, msg) => { if (!cond) fail(msg); };
   const $ = (id) => document.getElementById(id);
   const visible = (el) => !!el && !el.hidden;
+  const journalStore = () => JSON.parse(window.localStorage.getItem('tarotnote_journal_v1') || '[]');
+  const dailyStore = () => JSON.parse(window.localStorage.getItem('tarotnote_daily_v1') || 'null');
+  const click = (el) => el.dispatchEvent(new window.Event('click', { bubbles: true }));
 
   const errors = [];
   window.addEventListener('error', (e) => errors.push(String(e.error || e.message)));
@@ -62,7 +78,23 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(!bodyText.includes('유료 운영 여부는 아직'), 'no pending-paid wording');
   assert(!/\b01[016789][-\s]?\d{3,4}[-\s]?\d{4}\b/.test(bodyText), 'no phone number');
 
-  /* 0) 가격 비교 문구 · 고민별 빠른 시작 칩 */
+  /* 0-a) 화면 다이어트 · 중복 제거 · 접이식 설정 */
+  const noticeHeads = [...document.querySelectorAll('h3')].filter((h) => h.textContent.includes('3장 심층 풀이를 보시기 전에'));
+  assert(noticeHeads.length === 1, 'single deep notice heading (no duplicate)');
+  assert(document.querySelectorAll('#pass, .pass-panel').length === 0, 'duplicate bottom pass panel removed');
+  assert(document.querySelectorAll('input[placeholder="이용권 코드"]').length === 1, 'single pass code input');
+  assert(document.querySelectorAll('.gumroad-link').length === 1, 'single gumroad link');
+  assert([...document.querySelectorAll('h3')].filter((h) => h.textContent.includes('30일 동안')).length === 1, 'single price pass box');
+  assert($('ai-settings').tagName === 'DETAILS' && $('ai-settings').open === false, 'ai settings folded (details closed) by default');
+  const pm = document.querySelector('.privacy-more');
+  assert(!!pm && pm.tagName === 'DETAILS' && pm.open === false, 'detailed privacy folded by default');
+  assert(document.querySelector('.privacy-note').textContent.includes('이름·생년월일 없이 무료 1장'), 'one-line privacy copy');
+  assert($('journal-all').tagName === 'DETAILS' && $('journal-all').open === false, 'journal list folded by default');
+  assert(!!$('journal-empty') && visible($('journal-empty')), 'journal empty state visible');
+  assert(!visible($('shared-banner')), 'shared banner hidden without ?cards');
+  assert(!!$('daily-draw'), 'daily card button present');
+
+  /* 0-b) 가격 비교 문구 · 고민별 빠른 시작 칩 */
   assert(bodyText.includes('전화 타로 10분 12,000원'), 'price compare copy in hero');
   assert(document.querySelector('.price-compare .price').textContent === '$2.99', 'price compare uses config price');
   const freeQuick = document.querySelectorAll('.quick-chip[data-target="q-free"]');
@@ -71,24 +103,48 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(deepQuick.length === 4, 'deep quick start 4 chips');
   assert([...freeQuick].map((b) => b.textContent).join('|') === '연애·재회|이직·직장|금전|펫타로', 'quick start labels');
   $('q-free').value = '이미 적어 둔 질문이에요.';
-  freeQuick[0].dispatchEvent(new window.Event('click', { bubbles: true }));
+  click(freeQuick[0]);
   assert($('q-free').value === freeQuick[0].getAttribute('data-text'), 'quick chip fills question');
   assert(freeQuick[0].getAttribute('aria-pressed') === 'true' && freeQuick[0].classList.contains('is-selected'), 'quick chip selected state');
   assert(freeQuick[1].getAttribute('aria-pressed') === 'false', 'other quick chips unselected');
   assert(document.activeElement === $('q-free'), 'quick chip focuses question field');
-  freeQuick[3].dispatchEvent(new window.Event('click', { bubbles: true }));
+  click(freeQuick[3]);
   assert($('q-free').value === freeQuick[3].getAttribute('data-text'), 'quick chip replaces existing text');
   assert(freeQuick[3].getAttribute('aria-pressed') === 'true' && freeQuick[0].getAttribute('aria-pressed') === 'false', 'quick chip selection switches');
   $('q-free').value = '직접 고쳐 쓴 질문이에요.';
   $('q-free').dispatchEvent(new window.Event('input', { bubbles: true }));
   assert([...freeQuick].every((b) => b.getAttribute('aria-pressed') === 'false'), 'manual edit clears quick chip selection');
 
+  /* 0-c) 오늘의 카드: 날짜 시드 기반 하루 1장 고정 */
+  const appApi = window.TarotNoteApp;
+  assert(!!appApi && typeof appApi.dailyCardIdFor === 'function', 'app API exposed');
+  const todayKey = appApi.dateKey();
+  const expectedDaily = appApi.dailyCardIdFor(todayKey);
+  assert(expectedDaily === appApi.dailyCardIdFor(todayKey), 'daily seed deterministic');
+  assert(appApi.dailyCardIdFor('2026-12-24') === appApi.dailyCardIdFor('2026-12-24'), 'same date same card');
+  click($('daily-draw'));
+  await sleep(20);
+  assert(visible($('daily-result')), 'daily result visible');
+  const dailyId = $('daily-result').querySelector('.tarot-art').getAttribute('data-card');
+  assert(dailyId === expectedDaily, 'daily card matches date seed');
+  assert($('daily-result').textContent.includes('오늘의 카드'), 'daily eyebrow text');
+  assert(dailyStore() && dailyStore().cardId === dailyId && dailyStore().date === todayKey, 'daily stored in localStorage');
+  assert($('journal-count').textContent === '1개', 'daily saved to journal');
+  assert(journalStore().length === 1 && journalStore()[0].type === 'daily', 'journal daily entry stored');
+  assert($('daily-result').querySelector('[data-share-png="daily"]') && $('daily-result').querySelector('[data-share-link="daily"]'), 'daily share buttons present');
+  click($('daily-draw'));
+  await sleep(10);
+  assert($('daily-result').querySelector('.tarot-art').getAttribute('data-card') === dailyId, 'daily stays same card on repeat click');
+  assert(journalStore().length === 1, 'daily not duplicated on repeat click');
+  assert($('daily-draw').textContent.includes('다시 보기'), 'daily button label updated');
+
   /* 1) 무료 1장 */
   $('q-free').value = '요즘 회사 일이 손에 잘 안 잡혀요. 어떻게 하면 좋을까요?';
+  const freeQuestion = $('q-free').value;
   const freeTopic = $('topics-free').children[1];
-  freeTopic.dispatchEvent(new window.Event('click', { bubbles: true }));
+  click(freeTopic);
   assert($('topics-free').children[1].getAttribute('aria-checked') === 'true', 'topic selected');
-  $('deck-free').children[3].dispatchEvent(new window.Event('click', { bubbles: true }));
+  click($('deck-free').children[3]);
   await sleep(30);
   assert(visible($('free-picked')), 'free reveal visible');
   assert($('result-free').textContent.includes('오늘의 관점'), 'free view shown');
@@ -99,47 +155,105 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert($('deck-free').children[3].disabled === true, 'picked card disables deck');
   assert(fetchCalls === 0, 'free flow sends no network request');
 
+  /* 1-b) 기록장 저장 · 메모 · 필터 · 개별 삭제 */
+  assert(journalStore().length === 2, 'free pick saved to journal');
+  const latestEntry = journalStore()[0];
+  const pickedFreeId = $('free-picked').querySelector('.tarot-art').getAttribute('data-card');
+  assert(latestEntry.type === 'one' && latestEntry.typeLabel === '1장', 'journal free entry type');
+  assert(latestEntry.cards[0].id === pickedFreeId && latestEntry.cards[0].orientation === 'upright', 'journal stores card id + orientation');
+  assert(latestEntry.question === freeQuestion, 'journal stores question');
+  assert(latestEntry.topic === '일·진로', 'journal stores topic');
+  assert(!!latestEntry.summary && latestEntry.summary.length > 4, 'journal stores short summary');
+  assert(latestEntry.createdAt > 0, 'journal stores timestamp');
+  assert($('journal-count').textContent === '2개', 'journal count updated');
+  assert(visible($('journal-latest')), 'journal latest preview visible');
+  assert($('journal-latest').textContent.includes('정방향'), 'journal shows upright orientation');
+  const memoInput = $('journal-latest').querySelector('[data-journal-memo="' + latestEntry.id + '"]');
+  assert(!!memoInput, 'journal memo input present');
+  memoInput.value = '오늘 해볼 일 메모';
+  memoInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert(journalStore()[0].memo === '오늘 해볼 일 메모', 'journal memo saved to localStorage');
+  const listMemo = $('journal-list').querySelector('[data-journal-memo="' + latestEntry.id + '"]');
+  assert(listMemo && listMemo.value === '오늘 해볼 일 메모', 'journal memo synced to list copy');
+  assert($('journal-latest').querySelector('[data-journal-reuse]'), 'reuse question button present');
+
+  // 필터 탭: 3장 기록 없음 → 빈 안내
+  click(document.querySelector('.journal-tab[data-filter="deep"]'));
+  assert($('journal-list').children.length === 0 && visible($('journal-list-empty')), 'journal filter empty state');
+  click(document.querySelector('.journal-tab[data-filter="all"]'));
+  assert($('journal-list').children.length === 2, 'journal filter all shows all');
+
+  // 개별 삭제: 오늘의 카드 기록 삭제
+  const dailyEntry = journalStore().find((e) => e.type === 'daily');
+  const delBtn = $('journal-list').querySelector('[data-journal-delete="' + dailyEntry.id + '"]');
+  assert(!!delBtn, 'journal delete button present');
+  click(delBtn);
+  assert(journalStore().length === 1 && journalStore()[0].type === 'one', 'individual journal delete removes only that entry');
+  assert($('journal-count').textContent === '1개', 'journal count after delete');
+  assert(visible($('toast')), 'toast shown after delete');
+
+  /* 1-c) 공유 링크 복사 (무료) */
+  const freeShareBtn = $('result-free').querySelector('[data-share-link="free"]');
+  const freePngBtn = $('result-free').querySelector('[data-share-png="free"]');
+  assert(!!freeShareBtn && !!freePngBtn, 'free share buttons present');
+  copied = null;
+  click(freeShareBtn);
+  await sleep(20);
+  assert(copied === 'https://tarotnotekr.github.io/?cards=' + pickedFreeId, 'share link copied with card id');
+  assert($('result-free').querySelector('[data-share-status="free"]').textContent.includes('링크를 복사했어요'), 'share status feedback');
+  assert(visible($('toast')) && $('toast').textContent.includes('링크를 복사했어요'), 'share toast feedback');
+  // 캔버스 미지원 환경에서는 안내만 표시 (에러 없음)
+  const origGetContext = window.HTMLCanvasElement.prototype.getContext;
+  window.HTMLCanvasElement.prototype.getContext = function () { return null; };
+  click(freePngBtn);
+  await sleep(10);
+  assert($('result-free').querySelector('[data-share-status="free"]').textContent.includes('지원하지 않아요'), 'png graceful fallback without canvas');
+  window.HTMLCanvasElement.prototype.getContext = origGetContext;
+
   /* 2) 무료 → 심층 전환: 안내 문구·게이트 */
   const toDeep = $('result-free').querySelector('[data-switch="deep"]');
   assert(!!toDeep, 'deep switch button present');
-  toDeep.dispatchEvent(new window.Event('click', { bubbles: true }));
+  click(toDeep);
   await sleep(10);
   assert(visible($('flow-deep')) && !visible($('flow-free')), 'deep flow active');
   assert(visible($('deep-gate')) && !visible($('deep-body')), 'gate shown before pass code');
   assert($('q-deep').value.includes('회사 일이'), 'question carried to deep');
-  const noticeText = $('deep-notice-gate').textContent;
+  const noticeText = $('deep-notice').textContent;
   assert(noticeText.includes('3장 심층 풀이를 보시기 전에'), 'notice heading');
   assert(noticeText.includes('서버로 보내지 않아요'), 'notice free local');
   assert(noticeText.includes('카드 3장이 AI 풀이를 만들기 위해 서버로 전송돼요'), 'notice transfer');
   assert(noticeText.includes('이름이나 생년월일은 보내지 않아요'), 'notice no pii');
   assert(noticeText.includes('고민 내용, 선택한 주제, 뽑은 카드 3장'), 'notice items');
   assert(noticeText.includes('기기 안 풀이로 만들어요'), 'dynamic notice local');
+  assert($('deep-run').getAttribute('aria-describedby') === 'deep-notice', 'run button describedby single notice');
 
   /* 3) 코드: 오류 → TAROT30 해금 */
   $('gate-code').value = 'WRONGCODE';
-  $('gate-redeem').dispatchEvent(new window.Event('click', { bubbles: true }));
+  click($('gate-redeem'));
   assert($('gate-status').className.includes('is-error'), 'wrong code error');
   assert(visible($('deep-gate')), 'still gated');
   $('gate-code').value = 'tarot30';
-  $('gate-redeem').dispatchEvent(new window.Event('click', { bubbles: true }));
+  click($('gate-redeem'));
   await sleep(10);
   assert(!visible($('deep-gate')) && visible($('deep-body')), 'TAROT30 unlocks deep body');
-  assert($('pass-status').textContent.includes('이용 중'), 'pass status active');
-  assert($('pass-status').textContent.includes('D-30'), 'pass D-30');
+  assert($('gate-status').textContent.includes('코드가 적용됐어요'), 'gate status applied');
+  assert($('deep-pass-note').textContent.includes('이용 중'), 'pass status active in deep body');
+  assert($('deep-pass-note').textContent.includes('D-30'), 'pass D-30');
   assert($('deck-deep').children.length === 22, 'deep deck rendered after unlock');
-  deepQuick[2].dispatchEvent(new window.Event('click', { bubbles: true }));
+  click(deepQuick[2]);
   assert($('q-deep').value === deepQuick[2].getAttribute('data-text'), 'deep quick chip fills question');
   assert(deepQuick[2].getAttribute('aria-pressed') === 'true' && document.activeElement === $('q-deep'), 'deep quick chip selected and focused');
 
   /* 4) 카드 3장 선택 */
   assert($('deep-run').disabled === true, 'run disabled before 3 picks');
   $('q-deep').value = '요즘 사람들과의 관계에서 자꾸 같은 자리에서 넘어져요. 어떻게 바라보면 좋을까요?';
+  const deepQuestion = $('q-deep').value;
   const deck = $('deck-deep');
-  deck.children[0].dispatchEvent(new window.Event('click', { bubbles: true }));
+  click(deck.children[0]);
   assert($('deep-slots').textContent.includes('2번 자리 · 놓친 점'), 'slot guide 2');
-  deck.children[5].dispatchEvent(new window.Event('click', { bubbles: true }));
+  click(deck.children[5]);
   assert($('deep-run').disabled === true, 'run disabled at 2 picks');
-  deck.children[9].dispatchEvent(new window.Event('click', { bubbles: true }));
+  click(deck.children[9]);
   await sleep(10);
   assert($('deep-run').disabled === false, 'run enabled at 3 picks');
   assert($('deep-picked').children.length === 3, '3 picked cards shown');
@@ -148,7 +262,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert($('deep-picked').textContent.includes('다음 행동'), 'slot 3 label');
 
   /* 5) 심층 풀이 실행 (로컬) */
-  $('deep-run').dispatchEvent(new window.Event('click', { bubbles: true }));
+  click($('deep-run'));
   await sleep(400);
   const rd = $('result-deep');
   assert(rd.textContent.includes('지금 반복되는 패턴'), 'result pattern');
@@ -163,10 +277,29 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(rd.querySelectorAll('.action-steps li').length === 3, '3 action steps');
   assert(fetchCalls === 0, 'local deep sends no network request');
 
+  /* 5-b) 심층 결과 기록장 저장 + 공유 */
+  assert(journalStore().length === 2, 'deep result saved to journal');
+  const deepEntry = journalStore()[0];
+  assert(deepEntry.type === 'deep' && deepEntry.typeLabel === '3장', 'journal deep entry type');
+  assert(deepEntry.cards.length === 3 && deepEntry.cards.every((c) => c.id && c.name_ko), 'journal deep entry has 3 cards');
+  assert(deepEntry.question === deepQuestion, 'journal deep question stored');
+  assert(deepEntry.summary.length > 4, 'journal deep summary stored');
+  assert($('journal-count').textContent === '2개', 'journal count after deep');
+
+  const deepLinkBtn = rd.querySelector('[data-share-link="deep"]');
+  const deepPngBtn = rd.querySelector('[data-share-png="deep"]');
+  assert(!!deepLinkBtn && !!deepPngBtn, 'deep share buttons present');
+  copied = null;
+  click(deepLinkBtn);
+  await sleep(20);
+  assert(!!copied && /^https:\/\/tarotnotekr\.github\.io\/\?cards=/.test(copied), 'deep share link copied');
+  const copiedIds = decodeURIComponent(copied.split('?cards=')[1]).split(',');
+  assert(copiedIds.length === 3, 'deep share link contains 3 card ids');
+
   /* 6) 꼬리질문 1회 (칩 클릭) */
   const firstChip = rd.querySelector('.followup-chip');
   const chipQ = firstChip.textContent;
-  firstChip.dispatchEvent(new window.Event('click', { bubbles: true }));
+  click(firstChip);
   await sleep(400);
   assert(!!$('followup-result'), 'followup answer shown');
   assert($('followup-result').textContent.includes(chipQ), 'followup echoes question');
@@ -174,11 +307,12 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(!$('followup-input'), 'input removed after one followup');
   assert($('followup-area').textContent.includes('이번 질문은 여기까지예요'), 'end note shown');
   assert(rd.querySelectorAll('.followup-chip').length === 0, 'chips removed after use');
+  assert(!!rd.querySelector('[data-share-link="deep"]'), 'share buttons persist after followup rerender');
 
   /* 7) 새 고민으로 다시 뽑기 */
   const again = rd.querySelector('[data-action="deep-reset-again"]');
   assert(!!again, 'reset-again button');
-  again.dispatchEvent(new window.Event('click', { bubbles: true }));
+  click(again);
   await sleep(20);
   assert(rd.innerHTML === '', 'result cleared on reset');
   assert($('deep-run').disabled === true, 'run disabled after reset');
@@ -191,18 +325,62 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   $('ai-provider').dispatchEvent(new window.Event('change', { bubbles: true }));
   assert(!$('ai-key').classList.contains('is-hidden'), 'key field visible for openai');
   $('ai-key').value = 'sk-test-key';
-  $('ai-save').dispatchEvent(new window.Event('click', { bubbles: true }));
+  click($('ai-save'));
   assert($('ai-status').textContent.includes('OpenAI'), 'ai saved status');
   assert(document.querySelector('[data-notice-dynamic]').textContent.includes('OpenAI'), 'notice dynamic switched to AI');
-  $('ai-clear').dispatchEvent(new window.Event('click', { bubbles: true }));
+  click($('ai-clear'));
   assert($('ai-status').textContent.includes('기기 안 풀이'), 'ai cleared');
   assert(document.querySelector('[data-notice-dynamic]').textContent.includes('기기 안 풀이'), 'notice dynamic back to local');
+  $('ai-settings').open = false;
 
   /* 9) 무료 다시 뽑기 */
-  $('tab-free').dispatchEvent(new window.Event('click', { bubbles: true }));
-  $('free-reset').dispatchEvent(new window.Event('click', { bubbles: true }));
+  click($('tab-free'));
+  click($('free-reset'));
   assert($('free-picked').hidden === true && $('result-free').innerHTML === '', 'free reset clears');
   assert($('deck-free').children.length === 22 && !$('deck-free').children[0].disabled, 'free deck usable again');
+
+  /* 10) 전체 지우기 (두 번 확인) */
+  assert(journalStore().length === 2, 'journal still has 2 entries before clear');
+  click($('journal-clear'));
+  assert($('journal-clear').getAttribute('data-confirm') === '1' && $('journal-clear').textContent.includes('한 번 더'), 'clear needs second click');
+  assert(journalStore().length === 2, 'first click does not clear');
+  click($('journal-clear'));
+  assert(journalStore().length === 0, 'second click clears journal');
+  assert($('journal-count').textContent === '0개' && visible($('journal-empty')), 'journal empty after clear');
+  assert($('journal-latest').hidden === true, 'latest hidden after clear');
+
+  /* 11) 새로고침 재현: 저장된 기록장·오늘의 카드·공유 링크 복원 */
+  const dom2 = new JSDOM(html, { url: 'https://tarotnotekr.github.io/?cards=major-00,major-05', runScripts: 'outside-only', pretendToBeVisual: true });
+  const w2 = dom2.window;
+  const d2 = w2.document;
+  w2.fetch = window.fetch;
+  const seedJournal = [{
+    id: 'j-seed', createdAt: Date.now(), day: appApi.dateKey(), type: 'one', typeLabel: '1장', topic: '관계',
+    question: '다시 방문한 질문', cards: [{ id: 'major-00', name_ko: '바보', orientation: 'upright' }],
+    summary: '오늘 해볼 작은 걸음', memo: '저장된 메모'
+  }];
+  w2.localStorage.setItem('tarotnote_journal_v1', JSON.stringify(seedJournal));
+  w2.localStorage.setItem('tarotnote_daily_v1', JSON.stringify({ date: appApi.dateKey(), cardId: expectedDaily }));
+  for (const file of scripts) {
+    w2.eval(fs.readFileSync(path.join(ROOT, file), 'utf8') + '\n//# sourceURL=reload-' + file);
+  }
+  if (d2.readyState === 'loading') {
+    await new Promise((res) => d2.addEventListener('DOMContentLoaded', res));
+  }
+  await sleep(30);
+  assert(d2.getElementById('journal-count').textContent === '1개', 'reload restores journal count');
+  assert(!d2.getElementById('journal-latest').hidden, 'reload shows latest journal preview');
+  assert(d2.getElementById('journal-latest').textContent.includes('다시 방문한 질문'), 'reload shows previous question');
+  assert(d2.getElementById('journal-latest').textContent.includes('바보'), 'reload shows previous card');
+  assert(d2.getElementById('journal-latest').querySelector('[data-journal-memo]').value === '저장된 메모', 'reload restores memo');
+  assert(!d2.getElementById('daily-result').hidden, 'reload shows same-day daily card');
+  assert(d2.getElementById('daily-result').querySelector('.tarot-art').getAttribute('data-card') === expectedDaily, 'reload daily card unchanged');
+  assert(!d2.getElementById('shared-banner').hidden, 'shared banner visible with ?cards');
+  assert(d2.getElementById('shared-cards').textContent.includes('바보') && d2.getElementById('shared-cards').textContent.includes('The Fool'), 'shared banner shows shared card');
+  assert(d2.getElementById('shared-cards').children.length === 2, 'shared banner shows 2 cards');
+  d2.getElementById('shared-dismiss').dispatchEvent(new w2.Event('click', { bubbles: true }));
+  assert(d2.getElementById('shared-banner').hidden, 'shared banner can be dismissed');
+  dom2.window.close();
 
   if (errors.length) { failures += errors.length; console.log('PAGE ERRORS:', errors.slice(0, 5)); }
   console.log(failures ? `FAILURES: ${failures}` : 'OK: all DOM flow tests passed');

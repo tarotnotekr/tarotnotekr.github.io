@@ -1235,55 +1235,127 @@
     return lines;
   }
 
-  /* 결과 카드 PNG: 1080 × 1350 */
+  /* 결과 카드 PNG: 1080 × 1350 — 미드나잇 벨벳 & 앤티크 골드 */
   function buildShareCanvas(payload, images) {
     var W = 1080, H = 1350;
     var cv = document.createElement('canvas');
     cv.width = W;
     cv.height = H;
     var ctx = cv.getContext('2d');
-    var serif = '"Noto Serif KR", Georgia, "Times New Roman", serif';
+    var serif = '"Noto Serif KR", "Gowun Batang", Georgia, "Times New Roman", serif';
     var sans = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
-
-    // 배경 (종이 느낌)
-    var bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#f7f0e2');
-    bg.addColorStop(1, '#efe4d0');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(185, 139, 78, 0.12)';
-    ctx.beginPath(); ctx.arc(90, 60, 220, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(122, 59, 42, 0.07)';
-    ctx.beginPath(); ctx.arc(1030, 1280, 260, 0, Math.PI * 2); ctx.fill();
-
-    // 프레임
-    ctx.strokeStyle = 'rgba(122, 59, 42, 0.35)';
-    ctx.lineWidth = 2;
-    roundRectPath(ctx, 34, 34, W - 68, H - 68, 28);
-    ctx.stroke();
+    var GOLD_BRIGHT = '#f0d99f';
+    var IVORY = '#f3eee3';
+    var SOFT = '#bfb8cb';
+    var FAINT = '#a6a0ba';
+    var BODY = '#e2dcec';
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // 상단 브랜드
-    ctx.fillStyle = '#7a3b2a';
-    ctx.font = '600 27px ' + serif;
-    ctx.fillText('타로노트 · 카드 한 장, 생각 한 줄', W / 2, 94);
+    // 배경 (미드나잇 벨벳 그라데이션)
+    var bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0b0a14');
+    bg.addColorStop(0.46, '#141126');
+    bg.addColorStop(1, '#1e1635');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
 
-    // 배지
+    // 보라·인디고 라디얼 글로우
+    var glow = ctx.createRadialGradient(W / 2, 120, 0, W / 2, 120, 760);
+    glow.addColorStop(0, 'rgba(126, 92, 214, 0.34)');
+    glow.addColorStop(0.55, 'rgba(90, 66, 170, 0.13)');
+    glow.addColorStop(1, 'rgba(20, 17, 38, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // 앤티크 골드 글로우 (오른쪽 아래)
+    var glowGold = ctx.createRadialGradient(W - 60, H - 80, 0, W - 60, H - 80, 420);
+    glowGold.addColorStop(0, 'rgba(216, 181, 108, 0.14)');
+    glowGold.addColorStop(1, 'rgba(216, 181, 108, 0)');
+    ctx.fillStyle = glowGold;
+    ctx.fillRect(0, 0, W, H);
+
+    // 미세한 별빛 점 (고정 시드 → 매번 같은 별자리)
+    var seed = 20261224;
+    function rand() {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    }
+    for (var s = 0; s < 110; s++) {
+      var sx = 62 + rand() * (W - 124);
+      var sy = 62 + rand() * (H - 124);
+      var sr = 0.8 + rand() * 1.6;
+      var sa = 0.16 + rand() * 0.5;
+      ctx.beginPath();
+      ctx.fillStyle = (s % 5 === 0)
+        ? 'rgba(240, 217, 159, ' + sa.toFixed(2) + ')'
+        : 'rgba(243, 238, 227, ' + sa.toFixed(2) + ')';
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 앤티크 골드 이중 프레임
+    ctx.strokeStyle = 'rgba(216, 181, 108, 0.8)';
+    ctx.lineWidth = 3;
+    roundRectPath(ctx, 26, 26, W - 52, H - 52, 34);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(216, 181, 108, 0.3)';
+    ctx.lineWidth = 1.5;
+    roundRectPath(ctx, 40, 40, W - 80, H - 80, 24);
+    ctx.stroke();
+
+    // 프레임 위·아래 중앙 다이아몬드 장식
+    function diamond(cx, cy, r, fill, stroke) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r);
+      ctx.lineTo(cx + r, cy);
+      ctx.lineTo(cx, cy + r);
+      ctx.lineTo(cx - r, cy);
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+    }
+    diamond(W / 2, 26, 12, '#141126', GOLD_BRIGHT);
+    diamond(W / 2, H - 26, 12, '#1e1635', GOLD_BRIGHT);
+
+    // 작은 별 장식 (✦)
+    var sparkles = [[122, 172, 13], [958, 196, 12]];
+    ctx.fillStyle = GOLD_BRIGHT;
+    for (var k = 0; k < sparkles.length; k++) {
+      ctx.font = '400 ' + sparkles[k][2] + 'px ' + serif;
+      ctx.fillText('✦', sparkles[k][0], sparkles[k][1]);
+    }
+
+    // 상단 브랜드 + 좌우 헤어라인
+    ctx.fillStyle = GOLD_BRIGHT;
+    ctx.font = '600 27px ' + serif;
+    var brandText = '타로노트 · 카드 한 장, 생각 한 줄';
+    ctx.fillText(brandText, W / 2, 100);
+    var brandHalf = ctx.measureText(brandText).width / 2 + 28;
+    ctx.strokeStyle = 'rgba(216, 181, 108, 0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(108, 100); ctx.lineTo(W / 2 - brandHalf, 100); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(W / 2 + brandHalf, 100); ctx.lineTo(W - 108, 100); ctx.stroke();
+
+    // 배지 (골드 필)
     var badge = String(payload.badge || '');
     ctx.font = '700 25px ' + sans;
-    var bw = ctx.measureText(badge).width + 56;
-    ctx.fillStyle = '#7a3b2a';
-    roundRectPath(ctx, W / 2 - bw / 2, 132, bw, 52, 26);
+    var bw = ctx.measureText(badge).width + 60;
+    ctx.fillStyle = 'rgba(216, 181, 108, 0.16)';
+    roundRectPath(ctx, W / 2 - bw / 2, 130, bw, 52, 26);
     ctx.fill();
-    ctx.fillStyle = '#fdf8ef';
-    ctx.fillText(badge, W / 2, 159);
+    ctx.strokeStyle = 'rgba(240, 217, 159, 0.78)';
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, W / 2 - bw / 2, 130, bw, 52, 26);
+    ctx.stroke();
+    ctx.fillStyle = GOLD_BRIGHT;
+    ctx.fillText(badge, W / 2, 157);
 
     // 날짜
-    ctx.fillStyle = '#8c7f6d';
+    ctx.fillStyle = FAINT;
     ctx.font = '400 23px ' + sans;
-    ctx.fillText(String(payload.date || ''), W / 2, 214);
+    ctx.fillText(String(payload.date || ''), W / 2, 210);
 
     // 카드 그리기
     var cards = payload.cards || [];
@@ -1299,15 +1371,23 @@
       var c = cards[i];
       var x = startX + i * (cw + gap);
       var y = cardY;
-      // 카드 뒤 종이 테두리
+      // 카드 뒤 앤티크 골드 프레임
       ctx.save();
-      ctx.shadowColor = 'rgba(70, 48, 22, 0.22)';
-      ctx.shadowBlur = 26;
-      ctx.shadowOffsetY = 12;
-      ctx.fillStyle = '#fbf7ef';
-      roundRectPath(ctx, x - 8, y - 8, cw + 16, ch + 16, 16);
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.62)';
+      ctx.shadowBlur = 30;
+      ctx.shadowOffsetY = 14;
+      ctx.fillStyle = '#120f24';
+      roundRectPath(ctx, x - 9, y - 9, cw + 18, ch + 18, 16);
       ctx.fill();
       ctx.restore();
+      ctx.strokeStyle = 'rgba(216, 181, 108, 0.8)';
+      ctx.lineWidth = 2.5;
+      roundRectPath(ctx, x - 9, y - 9, cw + 18, ch + 18, 16);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(240, 217, 159, 0.32)';
+      ctx.lineWidth = 1;
+      roundRectPath(ctx, x - 4, y - 4, cw + 8, ch + 8, 13);
+      ctx.stroke();
       ctx.save();
       roundRectPath(ctx, x, y, cw, ch, 10);
       ctx.clip();
@@ -1316,24 +1396,24 @@
         // cover crop
         var ir = img.naturalWidth / img.naturalHeight;
         var br = cw / ch;
-        var sw, sh, sx, sy;
-        if (ir > br) { sh = img.naturalHeight; sw = sh * br; sx = (img.naturalWidth - sw) / 2; sy = 0; }
-        else { sw = img.naturalWidth; sh = sw / br; sx = 0; sy = (img.naturalHeight - sh) / 2; }
-        ctx.drawImage(img, sx, sy, sw, sh, x, y, cw, ch);
+        var sw, sh, sx0, sy0;
+        if (ir > br) { sh = img.naturalHeight; sw = sh * br; sx0 = (img.naturalWidth - sw) / 2; sy0 = 0; }
+        else { sw = img.naturalWidth; sh = sw / br; sx0 = 0; sy0 = (img.naturalHeight - sh) / 2; }
+        ctx.drawImage(img, sx0, sy0, sw, sh, x, y, cw, ch);
       } else {
         var g2 = ctx.createLinearGradient(x, y, x + cw, y + ch);
-        g2.addColorStop(0, '#3b3458');
-        g2.addColorStop(1, '#2c2740');
+        g2.addColorStop(0, '#2b2352');
+        g2.addColorStop(1, '#120e24');
         ctx.fillStyle = g2;
         ctx.fillRect(x, y, cw, ch);
-        ctx.fillStyle = '#e8c98d';
+        ctx.fillStyle = GOLD_BRIGHT;
         ctx.font = '400 ' + Math.round(cw * 0.3) + 'px ' + serif;
         ctx.fillText('✦', x + cw / 2, y + ch / 2 - 20);
         ctx.font = '700 ' + Math.round(cw * 0.13) + 'px ' + serif;
         ctx.fillText(String(c.name_ko || ''), x + cw / 2, y + ch / 2 + cw * 0.22);
       }
       ctx.restore();
-      ctx.strokeStyle = 'rgba(169, 119, 63, 0.55)';
+      ctx.strokeStyle = 'rgba(240, 217, 159, 0.6)';
       ctx.lineWidth = 2;
       roundRectPath(ctx, x, y, cw, ch, 10);
       ctx.stroke();
@@ -1345,7 +1425,7 @@
 
     // 제목
     var title = String(payload.title || '');
-    ctx.fillStyle = '#2b241c';
+    ctx.fillStyle = IVORY;
     var titleSize = isMulti ? 42 : 60;
     ctx.font = '700 ' + titleSize + 'px ' + serif;
     var tLines = wrapLines(ctx, title, W - 180, isMulti ? 2 : 1);
@@ -1357,7 +1437,7 @@
 
     // 부제 (카드 이름들 / 영문명)
     if (payload.subtitle) {
-      ctx.fillStyle = '#8c7f6d';
+      ctx.fillStyle = SOFT;
       ctx.font = isMulti ? '500 25px ' + sans : '400 27px ' + serif;
       var subLines = wrapLines(ctx, payload.subtitle, W - 200, 1);
       ctx.fillText(subLines[0] || '', W / 2, ty + 4);
@@ -1369,25 +1449,34 @@
     var lineSize = isMulti ? 28 : 30;
     var lineH = isMulti ? 42 : 46;
     var ly = ty + (isMulti ? 34 : 40);
-    ctx.fillStyle = '#5f5345';
+    ctx.fillStyle = BODY;
     ctx.font = '500 ' + lineSize + 'px ' + sans;
     for (var li = 0; li < lines.length; li++) {
       var lw = wrapLines(ctx, lines[li], W - 190, 2);
       for (var lj = 0; lj < lw.length; lj++) {
-        if (ly > 1206) break;
+        if (ly > 1186) break;
         ctx.fillText(lw[lj], W / 2, ly);
         ly += lineH;
       }
       ly += 8;
     }
 
+    // 하단 구분 장식
+    ctx.strokeStyle = 'rgba(216, 181, 108, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(W / 2 - 190, 1218); ctx.lineTo(W / 2 - 34, 1218); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(W / 2 + 34, 1218); ctx.lineTo(W / 2 + 190, 1218); ctx.stroke();
+    ctx.fillStyle = GOLD_BRIGHT;
+    ctx.font = '400 15px ' + serif;
+    ctx.fillText('✦', W / 2, 1218);
+
     // 하단 주소
-    ctx.fillStyle = '#7a3b2a';
+    ctx.fillStyle = GOLD_BRIGHT;
     ctx.font = '700 30px ' + serif;
-    ctx.fillText('tarotnotekr.github.io', W / 2, 1266);
-    ctx.fillStyle = '#8c7f6d';
-    ctx.font = '400 20px ' + sans;
-    ctx.fillText('카드는 결론이 아니라 질문이에요', W / 2, 1306);
+    ctx.fillText('tarotnotekr.github.io', W / 2, 1256);
+    ctx.fillStyle = FAINT;
+    ctx.font = '400 19px ' + sans;
+    ctx.fillText('카드는 결론이 아니라 질문이에요', W / 2, 1290);
     return cv;
   }
 

@@ -16,12 +16,12 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 
 | 경로 | 역할 |
 | --- | --- |
-| `index.html` | 단일 화면. 히어로 가격 비교 문구(`.price-compare`), 오늘의 카드(`#daily-draw`·`#daily-result`), 질문 입력, 고민별 빠른 시작 칩 4개(`.quick-chip`), 주제 선택, 무료 1장 풀이, 3장 심층 풀이 게이트(패스 코드 입력 `#gate-code`·Gumroad 버튼 `.gumroad-link` 한 곳), 심층 전송 안내 1곳(`#deep-notice`), 내 타로 기록장(`#journal`), 공유받은 카드 배너(`#shared-banner`), 접이식 AI 연결 설정(`details#ai-settings`, 기본 닫힘), 토스트(`#toast`) |
+| `index.html` | 단일 화면. 히어로 카드 부채꼴 비주얼(`.hero-fan` — `images/rws-01/02/17.jpg` 3장, `aria-hidden`), 골드 디바이더(`.hero-divider`), 가격 비교 문구(`.price-compare`), 오늘의 카드(`#daily-draw`·`#daily-result`), 질문 입력, 고민별 빠른 시작 칩 4개(`.quick-chip`), 주제 선택, 무료 1장 풀이, 3장 심층 풀이 게이트(패스 코드 입력 `#gate-code`·Gumroad 버튼 `.gumroad-link` 한 곳), 심층 전송 안내 1곳(`#deep-notice`), 내 타로 기록장(`#journal`), 공유받은 카드 배너(`#shared-banner`), 접이식 AI 연결 설정(`details#ai-settings`, 기본 닫힘), 토스트(`#toast`) |
 | `config.js` | 운영 설정. `GUMROAD_URL`, `API_ENDPOINT`, `PASS_PRICE`($2.99), `PASS_DAYS`(30), `PASS_CODES`(`TAROT30`). 이 파일만 고치면 배포본에 반영됨 |
 | `app.js` | 화면 동작. 빠른 시작 칩(`syncQuickChips`), 카드 선택, 풀이 표시, `localStorage` 30일 패스 해금·만료, 꼬리질문 1회 제한, AI 설정 저장, 카드 이미지 폴백 SVG, **오늘의 카드**(`dailyCardIdFor`), **기록장**(`addJournal`·`renderJournal`), **공유 PNG/링크**(`buildShareCanvas`·`sharePng`·`shareLink`) |
 | `engine.js` | 로컬 풀이 엔진. 22장 상징/관점/패턴/행동 데이터 조합, 프롬프트, JSON 스키마 검증, 금지 표현·개인정보 패턴 필터 |
 | `ai.js` | AI 연결(OpenAI / Anthropic Claude / 프록시). 20초 타임아웃, 스키마 검증 실패 시 1회 재생성, 실패 시 로컬 엔진으로 자동 대체 |
-| `styles.css` | 모바일 우선 스타일 |
+| `styles.css` | 모바일 우선 스타일. **미드나잇 벨벳 & 앤티크 골드** 디자인 시스템(색 토큰 `--night-*`·`--gold-*`·`--ink-*`, 유리 패널, 골드 버튼/칩, 3D 카드 등장, 별빛 배경) |
 | `data/cards.js` | 메이저 아르카나 22장 데이터(상징·관점·패턴·행동·꼬리질문, `image: images/rws-XX.jpg`) |
 | `data/samples.js` | 스펙 샘플 조합 A/B/C와 꼬리질문 예시 |
 | `images/rws-00.jpg` ~ `rws-21.jpg` | 메이저 아르카나 22장 그림(자체 호스팅) |
@@ -46,7 +46,7 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
   - textarea `input` 이벤트에서 값이 칩 문구와 같을 때만 선택 상태 유지(직접 수정하면 해제). 무료 → 심층 전환 시 값·선택 상태가 그대로 이어진다.
   - CSS `.quick-grid`: 모바일 390px 2×2, 640px 이상 4열. 칩 문구·질문을 바꾸려면 `index.html`의 `data-text`만 수정하면 된다.
   - 기존 `.example-chip` '예시' 칩 줄은 이 4개 칩으로 대체됐다.
-- 정적 자원 캐시 쿼리스트링은 `?v=7`.
+- 정적 자원 캐시 쿼리스트링은 `?v=8` (리디자인 이후).
 
 ### 전환·리텐션 업그레이드 (PR #2 · 브랜치 `feat/ux-retention-upgrade`)
 
@@ -80,6 +80,18 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 - 링크: `shareUrlFor(payload)` = `https://tarotnotekr.github.io/?cards=<id1,id2,id3>` (질문은 URL에 담지 않음). `navigator.clipboard.writeText` → 실패 시 `execCommand('copy')` 폴백 → `#toast` 피드백.
 - 공유 링크로 진입하면 `initSharedBanner()`가 `#shared-banner`에 카드 이름·그림을 보여 준다.
 - 테스트용 훅: `window.TarotNoteApp = { dateKey, dailyCardIdFor, shareUrlFor, JOURNAL_KEY, DAILY_KEY }`.
+
+### 미드나잇 벨벳 & 앤티크 골드 리디자인 (`main` 직접 커밋)
+
+- 콘셉트: **"돈 내고 쓰고 싶은 고급 타로 라운지 — 미드나잇 벨벳 & 앤티크 골드"**.
+- **배경**: `#0b0a14` → `#141126` → `#1e1635` 그라데이션 + 보라/인디고·골드 라디얼 글로우 + `body::before`의 미세한 CSS 별빛 패턴(고정, `prefers-reduced-motion`에서 정지) + `body::after` 비네트.
+- **색 토큰(`:root`)**: 골드 `--gold:#d8b56c` / `--gold-bright:#f0d99f`, 본문 `--ink:#f3eee3`, 보조 `--ink-body:#e8e2f0` / `--ink-soft:#bfb8cb` / `--ink-faint:#a6a0ba`. 모든 텍스트는 패널 배경 대비 4.5:1 이상(실측: `#bfb8cb` 9.3:1, `#a6a0ba` 6.7:1, 골드 버튼 위 `#1a1428` 9.1:1).
+- **폰트**: Google Fonts에서 `Noto Serif KR`·`Gowun Batang`(디스플레이) + `Noto Sans KR`(본문, `Pretendard` 우선 fallback) 로드.
+- **히어로**: 실제 카드 그림 3장(마법사·여사제·별 = `images/rws-01.jpg`, `rws-02.jpg`, `rws-17.jpg`)을 부채꼴(`.fan-card.fan-left/.fan-center/.fan-right`)로 겹쳐 띄움. 장식이라 `aria-hidden="true"`, `alt=""`. h1 둘째 구절은 골드 그라데이션 텍스트(`.h1-gold`). `✦` 디바이더(`.hero-divider`). 가격 비교 배지는 골드 필 스타일.
+- **패널·워크 카드**: `backdrop-filter: blur(14px)` 유리 질감(rgba 26,22,46,.78), `1px solid rgba(216,181,108,.28)` 헤어라인, 상단 골드 하이라이트 라인(`.panel::before`), `backdrop-filter` 미지원 시 불투명 배경 폴백.
+- **컴포넌트**: 탭·주제 칩·빠른 시작 칩·기록장 탭 활성 상태는 골드 그라데이션 + 진한 글자, 비활성은 벨벳 톤. 버튼 `primary`(골드 그라데이션) / `outline`(골드 테두리) / `ghost`. 입력창은 어두운 벨벳 + 포커스 시 골드 링. 카드 더미(`.deck-card`)는 별빛 패턴 카드백 + 호버 시 떠오름·골드 글로우. 결과 카드(`.tarot-art`)는 등장 시 3D `rotateY` 전환 + 앤티크 골드 프레임, 호버 시 골드 글로우. `:root { color-scheme: dark; }`로 체크박스·스크롤바·드롭다운도 다크 처리.
+- **공유 PNG(`buildShareCanvas`)**: 1080×1350을 미드나잇 벨벳 배경 + 보라/골드 글로우 + 고정 시드 별빛 110점 + 앤티크 골드 이중 프레임(상·하 다이아몬드 장식) + 골드 필 배지 + 골드 프레임 카드로 변경. 하단 문구 잘림 방지 로직은 유지하되 텍스트 한계선을 `1190`으로 조정(하단 장식 1222, 주소 1260, 태그라인 1294).
+- **금지 문자열 0건** 유지 — 새로 추가한 문자열은 디자인 장식(`✦`·`✧`·`◇`)과 이미지 경로뿐.
 
 **테스트 명령**
 ```bash
@@ -157,6 +169,7 @@ JSDOM_MODULE=/workspace/.node_tmp/node_modules/jsdom/lib/api.js node tools/test_
 - [x] **전환 개선 1차**: 가격 비교 문구 + 고민별 빠른 시작 칩 4개 — PR #1 (`feat/conversion-copy-and-topic-chips`, `main` 머지됨 `e8ce403`)
 - [x] **전환·리텐션 업그레이드**: 첫 화면 다이어트/중복 제거, 내 타로 기록장, 오늘의 카드 고정, 결과 PNG 저장·링크 복사, `CODEX_HANDOFF.md` 갱신 — PR #2 (`feat/ux-retention-upgrade`)
 - [x] **기록장 프라이버시·버튼 수정**: 고민 문장 저장 opt-in(기본 해제 체크박스), 빠른 시작 칩 덮어쓰기 방지(빈 입력칸에만 채움 + 안내), 캐시 버스터 `?v=7` — `main` 직접 커밋
+- [x] **미드나잇 벨벳 & 앤티크 골드 리디자인**: `styles.css` 전면 리뉴얼, 히어로 카드 부채꼴, 글래스 패널·골드 디자인 시스템, 공유 PNG 리디자인, 캐시 버스터 `?v=8` — `main` 직접 커밋
 - [ ] **공격적 홍보 확장**: 숏츠 4탄 이후 정기 발행(연애·직장·선택장애 등 고민 유형 시리즈), 설명란 첫 줄에 새 주소 고정, 프로필/커뮤니티 게시물/고정 댓글로 `https://tarotnotekr.github.io/` 유입, X·인스타·블로그 등 외부 채널로 확산
 - [ ] **유튜브 채널 인증**: 외부 링크 클릭 활성화(1회성 검증) + 댓글 고정용 고급 기능 인증, 2·3탄 공개(12/21 19:00, 12/22 19:00) 후 설명란·링크 표시 정상 확인 및 고정 댓글 게시
 - [ ] **Claude API 연동**: Anthropic Console 결제/조직 세팅 → 프록시(`API_ENDPOINT`) 구축으로 API 키 숨김 → 샘플 A/B/C와 실제 질문으로 심층 풀이 품질 점검, 20초 타임아웃·폴백 동작 확인

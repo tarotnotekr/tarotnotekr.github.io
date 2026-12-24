@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>타로노트 · 카드 한 장, 생각 한 줄</title>
+  <meta name="description" content="답을 미리 정해주는 대신, 지금 내 마음을 다른 각도에서 볼 수 있게. 무료 카드 한 장 풀이와 3장 심층 풀이를 담백하게.">
+  <meta property="og:title" content="타로노트 · 카드 한 장, 생각 한 줄">
+  <meta property="og:description" content="답을 미리 정해주는 대신, 지금 내 마음을 다른 각도에서 볼 수 있게.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#f6f0e4">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="styles.css?v=6">
+</head>
+<body>
+  <a class="skip-link" href="#reading">본문으로 건너뛰기</a>
+
+  <header class="hero">
+    <p class="brand">타로노트 · 카드 한 장, 생각 한 줄</p>
+    <h1>카드 한 장, 생각 한 줄.</h1>
+    <p class="lead">답을 미리 정해주는 대신, 지금 내 마음을 다른 각도에서 볼 수 있게.<br>마음에 걸리는 일을 먼저 적고, 카드를 골라보세요.</p>
+    <p class="price-compare">전화 타로 10분 12,000원, 여기선 한 달 내내 <span class="price">$2.99</span><span class="price-compare-sub">(약 4,000원대)</span></p>
+  </header>
+
+  <main id="reading">
+    <div class="shared-banner" id="shared-banner" hidden>
+      <p class="shared-kicker">공유받은 카드</p>
+      <div class="shared-cards" id="shared-cards"></div>
+      <div class="shared-actions">
+        <button type="button" class="btn outline small" id="shared-go">나도 카드 뽑아보기</button>
+        <button type="button" class="btn ghost small" id="shared-dismiss">닫기</button>
+      </div>
+    </div>
+
+    <section class="panel reading-panel" aria-labelledby="reading-title">
+      <h2 id="reading-title" class="sr-only">카드 뽑기</h2>
+
+      <div class="mode-tabs" role="tablist" aria-label="풀이 방식 선택">
+        <button type="button" role="tab" id="tab-free" class="mode-tab is-active" aria-selected="true" aria-controls="flow-free">무료 · 카드 한 장</button>
+        <button type="button" role="tab" id="tab-deep" class="mode-tab" aria-selected="false" aria-controls="flow-deep">심층 · 카드 세 장</button>
+      </div>
+
+      <!-- ───────── 무료 1장 모드 ───────── -->
+      <div id="flow-free" role="tabpanel" aria-labelledby="tab-free">
+        <div class="daily-row">
+          <div class="daily-copy">
+            <p class="daily-title">오늘의 카드 <span class="daily-sub">하루 한 장, 같은 날엔 같은 카드</span></p>
+            <p class="daily-hint">복잡하게 생각하지 말고 오늘의 한 장을 먼저 꺼내 보세요.</p>
+          </div>
+          <button type="button" class="btn outline small" id="daily-draw">오늘의 카드 보기</button>
+        </div>
+        <div class="field">
+          <label class="field-label" for="q-free">지금 마음에 걸리는 일</label>
+          <textarea id="q-free" rows="3" maxlength="500" placeholder="말을 잘 정리하지 않아도 괜찮아요. 편하게 적어 보세요."></textarea>
+          <div class="quick-start" role="group" aria-label="고민별 빠른 시작">
+            <span class="quick-start-label">고민별 빠른 시작</span>
+            <div class="quick-grid">
+              <button type="button" class="quick-chip" data-target="q-free" data-key="love" data-text="그 사람과 다시 이어질 수 있을까요? 지금 제가 놓친 흐름이 뭔지 궁금해요." aria-pressed="false">연애·재회</button>
+              <button type="button" class="quick-chip" data-target="q-free" data-key="work" data-text="지금 직장에 더 버텨야 할까요, 이직을 준비할 타이밍일까요?" aria-pressed="false">이직·직장</button>
+              <button type="button" class="quick-chip" data-target="q-free" data-key="money" data-text="앞으로 3개월 돈 흐름과 지금 꼭 조심해야 할 선택은 무엇인가요?" aria-pressed="false">금전</button>
+              <button type="button" class="quick-chip" data-target="q-free" data-key="pet" data-text="우리 반려동물이 요즘 나에게 전하고 싶은 마음은 어떤 걸까요?" aria-pressed="false">펫타로</button>
+            </div>
+          </div>
+        </div>
+
+        <fieldset class="topic-group">
+          <legend class="field-label">주제</legend>
+          <div class="chips" id="topics-free" role="radiogroup" aria-label="무료 풀이 주제"></div>
+        </fieldset>
+
+        <div class="privacy-row">
+          <p class="privacy-note">이름·생년월일 없이 무료 1장 · 고민은 내 기기에서만 처리</p>
+          <details class="privacy-more">
+            <summary>개인정보·전송 안내</summary>
+            <p>적은 고민과 뽑은 카드는 무료 풀이에서 이 기기 밖으로 나가지 않아요. 3장 심층 풀이를 누를 때만 고민과 카드 3장이 풀이를 만드는 곳으로 전송되며, 이름·생년월일·연락처는 보내지 않아요.</p>
+            <p>뽑은 기록은 이 브라우저의 기록장에만 저장되고, 언제든 지울 수 있어요. AI 연결을 직접 설정한 경우에만 입력한 키로 해당 AI 서비스를 호출해요.</p>
+          </details>
+        </div>
+
+        <div class="deck-head">
+          <p class="deck-guide">마음에 끌리는 카드 한 장을 골라보세요.<br><span class="muted">원한다면 왼손으로 골라도 돼요. 어느 손을 써도 풀이에는 차이가 없어요.</span></p>
+          <button type="button" class="btn ghost small" id="free-reset" hidden>다시 뽑기</button>
+        </div>
+        <div id="deck-free" class="deck" aria-label="메이저 아르카나 22장 카드 더미"></div>
+
+        <div id="free-picked" class="reveal-wrap" hidden></div>
+        <div id="result-free" class="result" aria-live="polite"></div>
+        <div id="daily-result" class="daily-result" aria-live="polite" hidden></div>
+      </div>
+
+      <!-- ───────── 심층 3장 모드 ───────── -->
+      <div id="flow-deep" role="tabpanel" aria-labelledby="tab-deep" hidden>
+        <div id="deep-gate" hidden>
+          <div class="gate-card">
+            <p class="kicker">30일 심층 패스</p>
+            <h3><span class="price">$2.99</span>로 30일 동안 열려요</h3>
+            <ul class="gate-list">
+              <li>카드 세 장으로 보는 심층 풀이: 지금 반복되는 패턴, 놓친 점, 다음 행동</li>
+              <li>같은 카드로 이어서 꼬리질문 1회</li>
+              <li>무료 카드 한 장 풀이는 계속 무료</li>
+            </ul>
+            <a class="btn primary gumroad-link" href="https://acadora.gumroad.com/l/tarotnote-30day-pass" target="_blank" rel="noopener">Gumroad에서 결제하기</a>
+            <p class="fine">결제 후 받은 이용권 코드를 아래에 입력하면 바로 열려요.</p>
+            <div class="code-row">
+              <label class="sr-only" for="gate-code">이용권 코드</label>
+              <input id="gate-code" type="text" inputmode="text" autocomplete="off" placeholder="이용권 코드">
+              <button type="button" class="btn outline" id="gate-redeem">코드 적용</button>
+            </div>
+            <p class="status-line" id="gate-status" aria-live="polite"></p>
+            <p class="fine">무료 1장은 이 기기에서만 처리돼요. 심층 풀이를 누를 때만 고민과 카드 3장이 서버로 전송되고, 이름·생년월일은 보내지 않아요.</p>
+            <button type="button" class="btn ghost small" data-switch="free">무료 풀이로 돌아가기</button>
+          </div>
+        </div>
+
+        <div id="deep-body" hidden>
+          <p class="status-line pass-inline" id="deep-pass-note" aria-live="polite"></p>
+          <div class="field">
+            <label class="field-label" for="q-deep">지금 마음에 걸리는 일</label>
+            <textarea id="q-deep" rows="3" maxlength="500" placeholder="구체적인 상황이 있다면 함께 적어 주세요. 예: 다음 달부터 6시에 아이를 데리러 가야 해요."></textarea>
+            <div class="quick-start" role="group" aria-label="고민별 빠른 시작">
+              <span class="quick-start-label">고민별 빠른 시작</span>
+              <div class="quick-grid">
+                <button type="button" class="quick-chip" data-target="q-deep" data-key="love" data-text="그 사람과 다시 이어질 수 있을까요? 지금 제가 놓친 흐름이 뭔지 궁금해요." aria-pressed="false">연애·재회</button>
+                <button type="button" class="quick-chip" data-target="q-deep" data-key="work" data-text="지금 직장에 더 버텨야 할까요, 이직을 준비할 타이밍일까요?" aria-pressed="false">이직·직장</button>
+                <button type="button" class="quick-chip" data-target="q-deep" data-key="money" data-text="앞으로 3개월 돈 흐름과 지금 꼭 조심해야 할 선택은 무엇인가요?" aria-pressed="false">금전</button>
+                <button type="button" class="quick-chip" data-target="q-deep" data-key="pet" data-text="우리 반려동물이 요즘 나에게 전하고 싶은 마음은 어떤 걸까요?" aria-pressed="false">펫타로</button>
+              </div>
+            </div>
+          </div>
+
+          <fieldset class="topic-group">
+            <legend class="field-label">주제</legend>
+            <div class="chips" id="topics-deep" role="radiogroup" aria-label="심층 풀이 주제"></div>
+          </fieldset>
+
+          <div class="deep-slots" id="deep-slots" aria-live="polite"></div>
+          <div id="deck-deep" class="deck" aria-label="메이저 아르카나 22장 카드 더미 — 세 장 고르기"></div>
+          <div id="deep-picked" class="picked-row" hidden></div>
+
+          <div class="notice notice-inline" id="deep-notice" aria-live="polite">
+            <h3>3장 심층 풀이를 보시기 전에</h3>
+            <p>무료 한 장 풀이는 이 기기 안에서만 처리돼요. 적은 고민은 서버로 보내지 않아요.</p>
+            <p>심층 풀이를 누를 때만, 적은 고민과 뽑은 카드 3장이 AI 풀이를 만들기 위해 서버로 전송돼요.</p>
+            <p>이름이나 생년월일은 보내지 않아요. 원하지 않으면 무료 풀이만 계속 보셔도 돼요.</p>
+            <details>
+              <summary>보내는 항목 보기</summary>
+              <p>고민 내용, 선택한 주제, 뽑은 카드 3장(카드 이름·자리) — 이름·생년월일·연락처 없음</p>
+            </details>
+            <p class="notice-dynamic" data-notice-dynamic></p>
+          </div>
+
+          <div class="run-row">
+            <button type="button" class="btn primary" id="deep-run" aria-describedby="deep-notice" disabled>3장 심층 풀이 보기</button>
+            <button type="button" class="btn ghost small" id="deep-reset" hidden>카드 다시 고르기</button>
+          </div>
+          <p class="status-line" id="deep-status" aria-live="polite"></p>
+
+          <div id="result-deep" class="result" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── 내 타로 기록장 (localStorage) ───────── -->
+    <section class="panel journal-panel" id="journal" aria-labelledby="journal-title">
+      <div class="journal-head">
+        <div>
+          <p class="kicker">내 타로 기록장</p>
+          <h2 id="journal-title">뽑은 카드와 고민을 이 기기에만 모아 둬요</h2>
+        </div>
+        <span class="journal-count" id="journal-count">0개</span>
+      </div>
+      <p class="fine journal-empty" id="journal-empty">아직 기록이 없어요. 카드를 한 장 뽑으면 여기에 자동으로 저장돼요.</p>
+      <div id="journal-latest" class="journal-latest" hidden></div>
+      <details class="journal-all" id="journal-all">
+        <summary id="journal-all-summary">전체 기록 보기</summary>
+        <div class="journal-tabs" role="tablist" aria-label="기록 유형">
+          <button type="button" class="journal-tab is-active" data-filter="all" role="tab" aria-selected="true">전체</button>
+          <button type="button" class="journal-tab" data-filter="one" role="tab" aria-selected="false">1장</button>
+          <button type="button" class="journal-tab" data-filter="deep" role="tab" aria-selected="false">3장</button>
+          <button type="button" class="journal-tab" data-filter="daily" role="tab" aria-selected="false">오늘의 카드</button>
+        </div>
+        <div id="journal-list" class="journal-list"></div>
+        <p class="fine" id="journal-list-empty" hidden>이 유형의 기록이 아직 없어요.</p>
+        <div class="journal-clear-row">
+          <button type="button" class="btn ghost small" id="journal-clear">전체 지우기</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="about" aria-labelledby="about-title">
+      <h2 id="about-title">카드는 결론이 아니라 질문이에요.</h2>
+      <p>22장의 메이저 아르카나로 지금 마음을 다른 각도에서 바라봅니다. 타로는 미래나 다른 사람의 속마음을 확인하는 방법이 아니에요. 핵심 답은 적은 질문과 상황을 바탕으로 나와요. 카드는 답을 바꾸지 않고, 생각해 볼 다른 관점을 보여줘요.</p>
+      <p class="fine">기록장은 이 브라우저에만 저장되고 서버로 보내지 않아요. 언제든 기록장에서 지울 수 있어요.</p>
+      <p class="fine">카드 그림: 라이더 웨이트 스미스 덱(1909, 퍼블릭 도메인) · 그림 Pamela Colman Smith</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p class="footer-brand">타로노트 · 카드 한 장, 생각 한 줄</p>
+      <details class="ai-settings" id="ai-settings">
+        <summary>AI 연결 설정 (선택 · 개발자용)</summary>
+        <p class="fine">비워 두면 기기 안 풀이로 동작해요. 연결하면 심층 3장 풀이와 꼬리질문을 실제 AI가 만들어요.</p>
+        <div class="ai-grid">
+          <label class="field-label" for="ai-provider">사용 방식</label>
+          <select id="ai-provider">
+            <option value="local">기기 안 풀이만 쓰기</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic Claude</option>
+            <option value="proxy">직접 만든 프록시</option>
+          </select>
+
+          <label class="field-label" for="ai-key" id="ai-key-label">API 키</label>
+          <input id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-...">
+
+          <label class="field-label" for="ai-model" id="ai-model-label">모델</label>
+          <input id="ai-model" type="text" autocomplete="off" spellcheck="false" placeholder="gpt-4o-mini">
+
+          <label class="field-label" for="ai-endpoint" id="ai-endpoint-label">프록시 주소</label>
+          <input id="ai-endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/api/tarotnote">
+        </div>
+        <div class="ai-actions">
+          <button type="button" class="btn outline small" id="ai-save">저장</button>
+          <button type="button" class="btn ghost small" id="ai-clear">지우기</button>
+        </div>
+        <p class="status-line" id="ai-status" aria-live="polite"></p>
+        <p class="fine">입력한 키는 이 브라우저(localStorage)에만 저장되고 타로노트로 보내지지 않아요. AI를 연결한 상태에서 심층 풀이를 누르면 질문과 카드 3장이 해당 AI 서비스로 전송돼요. 이름·생년월일은 보내지 않아요.</p>
+      </details>
+      <p class="fine footer-fine">카드는 결론이 아니라 질문이에요.</p>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="config.js?v=6"></script>
+  <script src="data/samples.js?v=6"></script>
+  <script src="data/cards.js?v=6"></script>
+  <script src="engine.js?v=6"></script>
+  <script src="ai.js?v=6"></script>
+  <script src="app.js?v=6"></script>
+</body>
+</html>

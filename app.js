@@ -1,0 +1,1614 @@
+/* 타로노트 · 화면 동작 */
+(function () {
+  'use strict';
+
+  var E = window.TarotEngine;
+  var AI = window.TarotAI;
+  var CFG = window.TAROTNOTE_CONFIG || {};
+  var CARDS = window.TAROT_CARDS || [];
+  var PASS_KEY = 'tarotnote_pass_v1';
+  var JOURNAL_KEY = 'tarotnote_journal_v1';
+  var DAILY_KEY = 'tarotnote_daily_v1';
+  var JOURNAL_MAX = 30;
+  var SITE_URL = 'https://tarotnotekr.github.io/';
+  var DAY_MS = 86400000;
+
+  function $(id) { return document.getElementById(id); }
+
+  function setStatus(id, text, kind) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'status-line' + (kind ? ' is-' + kind : '');
+  }
+
+  var state = {
+    mode: 'free',
+    free: { topic: E.TOPICS_FREE[0], card: null, shuffled: [] },
+    deep: {
+      topic: E.TOPICS_DEEP[0], picks: [], shuffled: [],
+      reading: null, input: null, sampleKey: null, source: null, provider: null,
+      fallback: false, fallbackReason: '', loading: false,
+      followupUsed: false, followupLoading: false, followupResult: null
+    },
+    pass: null,
+    journal: [],
+    journalFilter: 'all',
+    daily: null,
+    share: {}
+  };
+
+  /* ── 심층 패스(이용권) ── */
+  function loadPass() {
+    try {
+      var raw = localStorage.getItem(PASS_KEY);
+      if (!raw) return null;
+      var p = JSON.parse(raw);
+      if (p && p.expiresAt && p.expiresAt > Date.now()) return p;
+    } catch (e) {}
+    return null;
+  }
+  function savePass(p) {
+    state.pass = p;
+    try { localStorage.setItem(PASS_KEY, JSON.stringify(p)); } catch (e) {}
+  }
+  function passActive() {
+    return !!(state.pass && state.pass.expiresAt > Date.now());
+  }
+  function daysLeft() {
+    if (!passActive()) return 0;
+    return Math.max(1, Math.ceil((state.pass.expiresAt - Date.now()) / DAY_MS));
+  }
+  function formatDate(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function dateKey(d) {
+    d = d || new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function formatStamp(ts) {
+    var d = new Date(ts);
+    return dateKey(d) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function formatDotDate(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate());
+  }
+
+  /* ── 유틸 ── */
+  function shuffle(arr) {
+    var a = arr.slice();
+    var rnd = [];
+    try {
+      if (window.crypto && window.crypto.getRandomValues) {
+        var buf = new Uint32Array(a.length);
+        window.crypto.getRandomValues(buf);
+        for (var k = 0; k < buf.length; k++) rnd.push(buf[k]);
+      }
+    } catch (e) {}
+    for (var i = a.length - 1; i > 0; i--) {
+      var r = i < rnd.length ? rnd[i] : Math.floor(Math.random() * 4294967295);
+      var j = r % (i + 1);
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function scrollToEl(node) {
+    if (!node || typeof node.scrollIntoView !== 'function') return;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    try { node.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); } catch (e) {}
+  }
+
+  /* ── 카드 그림 ── */
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgNode(tag, attrs, text) {
+    var n = document.createElementNS(SVG_NS, tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+
+  /* 이미지가 열리지 않을 때 대신 보여 주는 카드 번호·상징 SVG */
+  function cardFallbackSvg(card) {
+    var svg = svgNode('svg', {
+      viewBox: '0 0 200 300',
+      'class': 'ta-fallback-svg',
+      role: 'img',
+      'aria-label': card.name_ko + ' (' + card.name_en + ') — 카드 ' + card.num + ', ' + card.motif
+    });
+    svg.appendChild(svgNode('rect', { x: 5, y: 5, width: 190, height: 290, rx: 14, fill: 'none', stroke: 'currentColor', 'stroke-opacity': 0.45, 'stroke-width': 1.5 }));
+    svg.appendChild(svgNode('rect', { x: 13, y: 13, width: 174, height: 274, rx: 10, fill: 'none', stroke: 'currentColor', 'stroke-opacity': 0.25, 'stroke-width': 1 }));
+    svg.appendChild(svgNode('text', { x: 100, y: 44, 'text-anchor': 'middle', 'font-family': 'Georgia, "Times New Roman", serif', 'font-size': 19, 'letter-spacing': 2.5, fill: 'currentColor', opacity: 0.85 }, card.num));
+    svg.appendChild(svgNode('circle', { cx: 100, cy: 128, r: 44, fill: 'none', stroke: 'currentColor', 'stroke-opacity': 0.4, 'stroke-width': 1.5 }));
+    svg.appendChild(svgNode('circle', { cx: 100, cy: 128, r: 33, fill: 'none', stroke: 'currentColor', 'stroke-opacity': 0.22, 'stroke-width': 1 }));
+    svg.appendChild(svgNode('text', { x: 100, y: 143, 'text-anchor': 'middle', 'font-size': 46, fill: 'currentColor', opacity: 0.8 }, '✦'));
+    svg.appendChild(svgNode('text', { x: 100, y: 212, 'text-anchor': 'middle', 'font-family': '"Noto Serif KR", Georgia, serif', 'font-size': 22, 'font-weight': 700, fill: 'currentColor' }, card.name_ko));
+    svg.appendChild(svgNode('text', { x: 100, y: 233, 'text-anchor': 'middle', 'font-family': 'Georgia, "Times New Roman", serif', 'font-size': 10, 'letter-spacing': 1.2, fill: 'currentColor', opacity: 0.68 }, card.name_en.toUpperCase()));
+    svg.appendChild(svgNode('text', { x: 100, y: 266, 'text-anchor': 'middle', 'font-family': '"Noto Sans KR", sans-serif', 'font-size': 12, fill: 'currentColor', opacity: 0.78 }, card.motif));
+    return svg;
+  }
+
+  /* 타로 그림(figure.tarot-art): RWS 이미지를 보여 주고, 실패하면 SVG 폴백으로 바꾼다. */
+  function cardArtEl(card, size) {
+    var fig = el('figure', 'tarot-art' + (size ? ' ' + size : ''));
+    fig.style.setProperty('--hue', card.hue);
+    fig.setAttribute('data-card', card.id);
+
+    function showFallback() {
+      if (fig.classList.contains('is-fallback')) return;
+      fig.classList.remove('is-error');
+      fig.classList.add('is-fallback');
+      var frame = fig.querySelector('.ta-frame');
+      if (!frame) return;
+      frame.innerHTML = '';
+      frame.appendChild(cardFallbackSvg(card));
+    }
+
+    var frame = el('div', 'ta-frame');
+    if (card.image) {
+      var img = document.createElement('img');
+      img.className = 'ta-img';
+      img.alt = card.name_ko;
+      img.width = 350;
+      img.height = 602;
+      img.decoding = 'async';
+      img.addEventListener('error', function () {
+        fig.classList.add('is-error');
+        showFallback();
+      });
+      img.addEventListener('load', function () { fig.classList.add('is-loaded'); });
+      img.src = card.image;
+      frame.appendChild(img);
+    } else {
+      fig.classList.add('is-fallback');
+      frame.appendChild(cardFallbackSvg(card));
+    }
+    fig.appendChild(frame);
+    return fig;
+  }
+
+  /* ── 고민별 빠른 시작 칩 ── */
+  function syncQuickChips(target) {
+    if (!target || !target.id) return;
+    var chips = document.querySelectorAll('.quick-chip[data-target="' + target.id + '"]');
+    for (var i = 0; i < chips.length; i++) {
+      var active = target.value === (chips[i].getAttribute('data-text') || '');
+      chips[i].classList.toggle('is-selected', active);
+      chips[i].setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  /* ── 주제 칩 ── */
+  function renderTopics(which) {
+    var box = $(which === 'free' ? 'topics-free' : 'topics-deep');
+    var list = which === 'free' ? E.TOPICS_FREE : E.TOPICS_DEEP;
+    box.innerHTML = '';
+    list.forEach(function (topic) {
+      var b = el('button', 'topic-chip', topic);
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(state[which].topic === topic));
+      b.addEventListener('click', function () {
+        state[which].topic = topic;
+        renderTopics(which);
+      });
+      box.appendChild(b);
+    });
+  }
+
+  /* ── 무료 1장 ── */
+  function renderDeckFree() {
+    var deck = $('deck-free');
+    deck.innerHTML = '';
+    state.free.shuffled.forEach(function (cardId, idx) {
+      var b = el('button', 'deck-card');
+      b.type = 'button';
+      b.setAttribute('aria-label', '카드 ' + (idx + 1) + '번째 고르기');
+      var mark = el('span', 'back-mark', '✦');
+      mark.setAttribute('aria-hidden', 'true');
+      b.appendChild(mark);
+      if (state.free.card) {
+        b.disabled = true;
+        if (state.free.card.id === cardId) b.classList.add('is-picked');
+      }
+      b.addEventListener('click', function () { pickFree(cardId); });
+      deck.appendChild(b);
+    });
+  }
+
+  function pickFree(cardId) {
+    if (state.free.card) return;
+    state.free.card = E.getCard(cardId);
+    renderDeckFree();
+    renderFreeResult();
+    $('free-reset').hidden = false;
+    scrollToEl($('free-picked'));
+    recordFree();
+  }
+
+  function resetFree() {
+    state.free.card = null;
+    state.free.shuffled = shuffle(CARDS.map(function (c) { return c.id; }));
+    $('free-reset').hidden = true;
+    $('free-picked').hidden = true;
+    $('free-picked').innerHTML = '';
+    $('result-free').innerHTML = '';
+    delete state.share.free;
+    renderDeckFree();
+  }
+
+  function recordFree() {
+    var card = state.free.card;
+    if (!card) return;
+    var question = $('q-free').value.trim();
+    var res = E.localFree(card, question, state.free.topic);
+    addJournal({
+      type: 'one', typeLabel: '1장', topic: state.free.topic,
+      question: question,
+      cards: [{ id: card.id, name_ko: card.name_ko, orientation: 'upright' }],
+      summary: res.act
+    });
+  }
+
+  function renderFreeResult() {
+    var card = state.free.card;
+    if (!card) return;
+    var question = $('q-free').value.trim();
+    var topic = state.free.topic;
+    var res = E.localFree(card, question, topic);
+
+    var wrap = $('free-picked');
+    wrap.innerHTML = '';
+    var grid = el('div', 'reveal-grid');
+    grid.appendChild(cardArtEl(card, 'big'));
+    var info = el('div', 'reveal-info');
+    info.appendChild(el('p', 'reveal-eyebrow', '무료 · 카드 한 장 · ' + topic));
+    var name = el('h2', 'reveal-name', card.name_ko);
+    name.appendChild(el('small', '', card.name_en));
+    info.appendChild(name);
+    info.appendChild(el('p', 'reveal-symbols', card.symbols.join(' · ')));
+    grid.appendChild(info);
+    wrap.appendChild(grid);
+    wrap.hidden = false;
+
+    var out = $('result-free');
+    out.innerHTML = '';
+    var cardWrap = el('article', 'reading-card');
+
+    var b1 = el('section', 'reading-block');
+    var h1 = el('h3');
+    h1.appendChild(el('span', 'num-badge', '1'));
+    h1.appendChild(document.createTextNode('오늘의 관점'));
+    b1.appendChild(h1);
+    b1.appendChild(el('p', '', res.view));
+    cardWrap.appendChild(b1);
+
+    var b2 = el('section', 'reading-block action-block');
+    var h2 = el('h3');
+    h2.appendChild(el('span', 'num-badge', '2'));
+    h2.appendChild(document.createTextNode('오늘 해볼 일'));
+    b2.appendChild(h2);
+    b2.appendChild(el('p', 'action-title', res.act));
+    cardWrap.appendChild(b2);
+
+    cardWrap.appendChild(el('p', 'fine', '이 풀이는 이 기기 안에서만 만들었어요. 질문과 카드는 서버로 보내지 않았어요.'));
+
+    state.share.free = {
+      scope: 'free', badge: '무료 · 카드 한 장', date: formatDotDate(Date.now()),
+      title: card.name_ko, subtitle: card.name_en,
+      cards: [{ id: card.id, name_ko: card.name_ko, name_en: card.name_en, image: card.image }],
+      lines: [firstSentence(res.view, 72), '오늘 해볼 일 · ' + res.act],
+      linkCards: [card.id]
+    };
+    cardWrap.appendChild(shareBox('free'));
+
+    var deepBtn = el('button', 'btn outline', '카드 세 장으로 더 깊이 보기 →');
+    deepBtn.type = 'button';
+    deepBtn.setAttribute('data-switch', 'deep');
+    deepBtn.style.marginTop = '12px';
+    cardWrap.appendChild(deepBtn);
+
+    out.appendChild(cardWrap);
+  }
+
+  /* ── 심층 3장: 안내/접근 ── */
+  function renderDeepAccess() {
+    var unlocked = passActive();
+    $('deep-gate').hidden = unlocked;
+    $('deep-body').hidden = !unlocked;
+    if (unlocked && !$('deck-deep').children.length) {
+      ensureDeepDeck();
+    }
+  }
+
+  function renderDeepSlots() {
+    var box = $('deep-slots');
+    box.innerHTML = '';
+    var ol = el('ol', 'slot-steps');
+    E.SLOTS.forEach(function (slot, i) {
+      var done = state.deep.picks.length > i;
+      var current = state.deep.picks.length === i && !state.deep.reading;
+      var li = el('li', done ? 'is-done' : (current ? 'is-current' : ''));
+      li.appendChild(el('span', 'slot-num', String(i + 1)));
+      li.appendChild(el('span', '', (i + 1) + '번 ' + E.SLOT_LABELS[slot]));
+      ol.appendChild(li);
+    });
+    box.appendChild(ol);
+
+    var picked = $('deep-picked');
+    picked.innerHTML = '';
+    E.SLOTS.forEach(function (slot, i) {
+      var cardId = state.deep.picks[i];
+      if (!cardId) {
+        var empty = el('div', 'picked-empty', (i + 1) + '번 카드');
+        picked.appendChild(empty);
+        return;
+      }
+      var card = E.getCard(cardId);
+      var item = el('div', 'picked-card');
+      item.appendChild(el('p', 'picked-slot', (i + 1) + '번 · ' + E.SLOT_LABELS[slot]));
+      item.appendChild(cardArtEl(card, 'thumb'));
+      var nm = el('p', 'picked-name', card.name_ko);
+      nm.appendChild(el('small', '', card.name_en));
+      item.appendChild(nm);
+      item.appendChild(el('p', 'picked-symbols', card.symbols.slice(0, 2).join(' · ')));
+      picked.appendChild(item);
+    });
+    picked.hidden = state.deep.picks.length === 0;
+
+    var guide = document.createElement('p');
+    guide.className = 'deck-guide';
+    guide.style.margin = '0 0 10px';
+    if (state.deep.reading) {
+      guide.textContent = '세 장의 카드를 모두 펼쳤어요. 아래에서 풀이를 확인하세요.';
+    } else if (state.deep.picks.length < 3) {
+      guide.textContent = (state.deep.picks.length + 1) + '번 자리 · ' + E.SLOT_LABELS[E.SLOTS[state.deep.picks.length]] + ' 카드를 골라보세요.';
+    } else {
+      guide.textContent = '세 장이 준비됐어요. 아래 안내를 읽고 풀이를 눌러보세요.';
+    }
+    box.insertBefore(guide, ol);
+  }
+
+  function ensureDeepDeck() {
+    if (!state.deep.shuffled.length) {
+      state.deep.shuffled = shuffle(CARDS.map(function (c) { return c.id; }));
+    }
+    renderDeckDeep();
+  }
+
+  function renderDeckDeep() {
+    var deck = $('deck-deep');
+    deck.innerHTML = '';
+    var locked = state.deep.picks.length >= 3 || !!state.deep.reading || state.deep.loading;
+    state.deep.shuffled.forEach(function (cardId, idx) {
+      var b = el('button', 'deck-card');
+      b.type = 'button';
+      b.setAttribute('aria-label', '카드 ' + (idx + 1) + '번째 고르기');
+      var mark = el('span', 'back-mark', '✦');
+      mark.setAttribute('aria-hidden', 'true');
+      b.appendChild(mark);
+      if (locked) {
+        b.disabled = true;
+        if (state.deep.picks.indexOf(cardId) >= 0) b.classList.add('is-used');
+      }
+      b.addEventListener('click', function () { pickDeep(cardId); });
+      deck.appendChild(b);
+    });
+    updateDeepRunButton();
+  }
+
+  function updateDeepRunButton() {
+    var btn = $('deep-run');
+    var ready = passActive() && state.deep.picks.length === 3 && !state.deep.reading && !state.deep.loading;
+    btn.disabled = !ready;
+  }
+
+  function pickDeep(cardId) {
+    if (state.deep.reading || state.deep.loading) return;
+    if (state.deep.picks.length >= 3) return;
+    if (state.deep.picks.indexOf(cardId) >= 0) return;
+    state.deep.picks.push(cardId);
+    renderDeckDeep();
+    renderDeepSlots();
+    $('deep-reset').hidden = state.deep.picks.length === 0;
+    if (state.deep.picks.length === 3) {
+      setStatus('deep-status', '세 장이 준비됐어요. 안내를 읽고 ‘3장 심층 풀이 보기’를 눌러 주세요.', '');
+    }
+  }
+
+  function resetDeep() {
+    state.deep.picks = [];
+    state.deep.shuffled = shuffle(CARDS.map(function (c) { return c.id; }));
+    state.deep.reading = null;
+    state.deep.input = null;
+    state.deep.sampleKey = null;
+    state.deep.source = null;
+    state.deep.provider = null;
+    state.deep.fallback = false;
+    state.deep.fallbackReason = '';
+    state.deep.followupUsed = false;
+    state.deep.followupLoading = false;
+    state.deep.followupResult = null;
+    state.deep.loading = false;
+    $('deep-reset').hidden = true;
+    $('result-deep').innerHTML = '';
+    setStatus('deep-status', '', '');
+    renderDeckDeep();
+    renderDeepSlots();
+  }
+
+  /* ── 심층 풀이 실행 ── */
+  function runDeep() {
+    var q = $('q-deep').value.trim();
+    if (!q) {
+      setStatus('deep-status', '먼저 마음에 걸리는 일을 적어 주세요.', 'error');
+      $('q-deep').focus();
+      return;
+    }
+    if (!passActive()) { renderDeepAccess(); return; }
+    if (state.deep.picks.length !== 3) return;
+
+    var picked = state.deep.picks.map(function (id) { return E.getCard(id); });
+    var input = E.buildInput(q, state.deep.topic, picked);
+    state.deep.input = input;
+    state.deep.loading = true;
+    state.deep.reading = null;
+    state.deep.followupUsed = false;
+    state.deep.followupLoading = false;
+    state.deep.followupResult = null;
+
+    var mode = AI.resolve().mode;
+    setStatus('deep-status', mode === 'local' ? '카드 세 장을 읽고 있어요...' : 'AI와 함께 카드 세 장을 읽고 있어요...', 'loading');
+    updateDeepRunButton();
+    renderDeckDeep();
+    renderDeepSlots();
+
+    var finish = function (res) {
+      state.deep.loading = false;
+      state.deep.reading = res.reading;
+      state.deep.sampleKey = res.sampleKey || null;
+      state.deep.source = res.source;
+      state.deep.provider = res.provider || 'local';
+      state.deep.fallback = !!res.fallback;
+      state.deep.fallbackReason = res.fallbackReason || '';
+      setStatus('deep-status', '', '');
+      renderDeckDeep();
+      renderDeepSlots();
+      renderDeepResult();
+      scrollToEl($('result-deep'));
+      recordDeep();
+    };
+
+    var p = AI.requestDeep(input);
+    if (mode === 'local') {
+      setTimeout(function () { p.then(finish); }, 250);
+    } else {
+      p.then(finish);
+    }
+  }
+
+  function sourceLine() {
+    var parts = [];
+    var provider = state.deep.provider || 'local';
+    if (state.deep.source === 'sample') {
+      parts.push('기기 내 풀이 (스펙 샘플 조합 ' + state.deep.sampleKey + ')');
+    } else if (state.deep.source === 'ai') {
+      parts.push('AI 풀이 · ' + AI.providerLabel(provider));
+    } else {
+      parts.push('기기 내 풀이');
+    }
+    return parts.join(' · ');
+  }
+
+  function renderDeepResult() {
+    var out = $('result-deep');
+    var r = state.deep.reading;
+    if (!r) { out.innerHTML = ''; return; }
+    out.innerHTML = '';
+
+    var card = el('article', 'reading-card');
+    card.appendChild(el('p', 'kicker', '심층 · 카드 세 장'));
+    card.appendChild(el('h2', 'reading-headline', r.headline));
+
+    if (state.deep.input && state.deep.input.question) {
+      var qText = state.deep.input.question;
+      if (qText.length > 150) qText = qText.slice(0, 149) + '…';
+      card.appendChild(el('p', 'reading-question', '“' + qText + '”'));
+    }
+
+    var cardsRow = el('div', 'reading-cards');
+    state.deep.input.cards.forEach(function (c, i) {
+      var d = E.getCard(c.id);
+      var mini = el('div', 'reading-card-mini');
+      mini.appendChild(cardArtEl(d, 'mini'));
+      mini.appendChild(el('span', 'rc-slot', (i + 1) + ' · ' + E.SLOT_LABELS[E.SLOTS[i]]));
+      mini.appendChild(el('span', 'rc-name', d.name_ko));
+      mini.appendChild(el('span', 'rc-en', d.name_en));
+      mini.appendChild(el('span', 'rc-sym', d.symbols.slice(0, 2).join(' · ')));
+      cardsRow.appendChild(mini);
+    });
+    card.appendChild(cardsRow);
+
+    var metaText = '풀이 방식: ' + sourceLine() + ' · 주제: ' + state.deep.input.topic;
+    card.appendChild(el('p', 'reading-meta', metaText));
+    if (state.deep.fallback) {
+      card.appendChild(el('p', 'fine', 'AI 연결이 되지 않아 기기 안 풀이로 보여드렸어요.'));
+    }
+
+    var sections = [
+      ['1', '지금 반복되는 패턴', r.pattern],
+      ['2', '놓친 점', r.blind_spot],
+      ['3', '3장 연결 풀이', r.connection_story]
+    ];
+    sections.forEach(function (s) {
+      var b = el('section', 'reading-block');
+      var h = el('h3');
+      h.appendChild(el('span', 'num-badge', s[0]));
+      h.appendChild(document.createTextNode(s[1]));
+      b.appendChild(h);
+      b.appendChild(el('p', '', s[2]));
+      card.appendChild(b);
+    });
+
+    var act = el('section', 'reading-block action-block');
+    var ah = el('h3');
+    ah.appendChild(el('span', 'num-badge', '4'));
+    ah.appendChild(document.createTextNode('다음 행동'));
+    act.appendChild(ah);
+    act.appendChild(el('p', 'action-title', r.next_action.title));
+    var ol = el('ol', 'action-steps');
+    r.next_action.steps.forEach(function (step) { ol.appendChild(el('li', '', step)); });
+    act.appendChild(ol);
+    act.appendChild(el('p', 'card-basis', '카드 근거: ' + r.next_action.card_basis));
+    card.appendChild(act);
+
+    var wo = el('section', 'reading-block');
+    var wh = el('h3');
+    wh.appendChild(el('span', 'num-badge', '5'));
+    wh.appendChild(document.createTextNode('주의할 점'));
+    wo.appendChild(wh);
+    wo.appendChild(el('p', '', r.watch_out));
+    card.appendChild(wo);
+
+    // 꼬리질문 영역
+    var fa = el('section', 'followup-area');
+    fa.id = 'followup-area';
+    if (state.deep.followupLoading) {
+      fa.appendChild(el('h3', '', '꼬리질문'));
+      fa.appendChild(el('div', 'end-note', '답을 정리하고 있어요...'));
+    } else if (state.deep.followupUsed) {
+      fa.appendChild(el('h3', '', '꼬리질문'));
+      fa.appendChild(el('div', 'end-note', '이번 질문은 여기까지예요. 같은 고민으로 다시 뽑으면 다른 카드로 다음 행동을 볼 수 있어요.'));
+      var again = el('button', 'btn outline small', '새 고민으로 다시 뽑기');
+      again.type = 'button';
+      again.setAttribute('data-action', 'deep-reset-again');
+      again.style.marginTop = '10px';
+      fa.appendChild(again);
+    } else {
+      fa.appendChild(el('h3', '', '같은 카드로 한 번 더 물어보기'));
+      fa.appendChild(el('p', 'fine', '꼬리질문은 이 풀이에서 한 번만 할 수 있어요.'));
+      var chips = el('div', 'followup-chips');
+      (r.suggested_followups || []).forEach(function (q) {
+        var chip = el('button', 'followup-chip', q);
+        chip.type = 'button';
+        chip.setAttribute('data-followup', q);
+        chips.appendChild(chip);
+      });
+      fa.appendChild(chips);
+
+      var ta = document.createElement('textarea');
+      ta.id = 'followup-input';
+      ta.rows = 2;
+      ta.maxLength = 300;
+      ta.placeholder = '궁금한 것을 한 가지만 적어 보세요.';
+      ta.setAttribute('aria-label', '꼬리질문 입력');
+      fa.appendChild(ta);
+
+      var submit = el('button', 'btn primary', '꼬리질문 보내기');
+      submit.type = 'button';
+      submit.id = 'followup-submit';
+      fa.appendChild(submit);
+      fa.appendChild(el('p', 'status-line', ''));
+      fa.lastChild.id = 'followup-status';
+      fa.lastChild.setAttribute('aria-live', 'polite');
+    }
+    card.appendChild(fa);
+
+    if (state.deep.followupResult) {
+      var fr = state.deep.followupResult;
+      var ans = el('section', 'followup-answer');
+      ans.id = 'followup-result';
+      ans.appendChild(el('p', 'fa-q', '“' + fr.question + '”'));
+      ans.appendChild(el('h4', '', fr.followup.headline));
+      ans.appendChild(el('p', '', fr.followup.answer));
+      ans.appendChild(el('p', 'fa-echo', fr.followup.card_echo));
+      ans.appendChild(el('p', 'fa-step', fr.followup.next_step));
+      ans.appendChild(el('p', 'fa-closing', fr.followup.closing_question));
+      if (fr.fallback) ans.appendChild(el('p', 'fine', 'AI 연결이 되지 않아 기기 안 풀이로 답했어요.'));
+      card.appendChild(ans);
+    }
+
+    var deepCards = state.deep.input.cards.map(function (c) {
+      var d = E.getCard(c.id);
+      return { id: d.id, name_ko: d.name_ko, name_en: d.name_en, image: d.image };
+    });
+    state.share.deep = {
+      scope: 'deep', badge: '심층 · 카드 세 장', date: formatDotDate(Date.now()),
+      title: r.headline, subtitle: deepCards.map(function (c) { return c.name_ko; }).join(' · '),
+      cards: deepCards,
+      lines: [firstSentence(r.pattern, 72), '다음 행동 · ' + r.next_action.title],
+      linkCards: deepCards.map(function (c) { return c.id; })
+    };
+    card.appendChild(shareBox('deep'));
+
+    out.appendChild(card);
+  }
+
+  function recordDeep() {
+    var r = state.deep.reading;
+    var input = state.deep.input;
+    if (!r || !input) return;
+    addJournal({
+      type: 'deep', typeLabel: '3장', topic: input.topic,
+      question: input.question,
+      cards: input.cards.map(function (c) {
+        return { id: c.id, name_ko: c.name_ko, orientation: c.orientation || 'upright' };
+      }),
+      summary: r.headline
+    });
+  }
+
+  function submitFollowup(text) {
+    if (state.deep.followupUsed || state.deep.followupLoading || !state.deep.reading) return;
+    var q = (text !== undefined ? text : ($('followup-input') ? $('followup-input').value : '')).trim();
+    if (!q) {
+      var st = $('followup-status');
+      if (st) { st.textContent = '궁금한 것을 한 줄로 적어 주세요.'; st.className = 'status-line is-error'; }
+      return;
+    }
+    state.deep.followupLoading = true;
+    renderDeepResult();
+
+    var mode = AI.resolve().mode;
+    var finish = function (res) {
+      state.deep.followupLoading = false;
+      state.deep.followupUsed = true;
+      state.deep.followupResult = {
+        question: q,
+        followup: res.followup,
+        source: res.source,
+        provider: res.provider || 'local',
+        fallback: !!res.fallback,
+        fallbackReason: res.fallbackReason || ''
+      };
+      renderDeepResult();
+      scrollToEl($('followup-result'));
+    };
+    var p = AI.requestFollowup(state.deep.input, state.deep.reading, q);
+    if (mode === 'local') {
+      setTimeout(function () { p.then(finish); }, 250);
+    } else {
+      p.then(finish);
+    }
+  }
+
+  /* ── 모드 전환 ── */
+  function setMode(mode) {
+    state.mode = mode;
+    var free = mode === 'free';
+    $('tab-free').classList.toggle('is-active', free);
+    $('tab-deep').classList.toggle('is-active', !free);
+    $('tab-free').setAttribute('aria-selected', String(free));
+    $('tab-deep').setAttribute('aria-selected', String(!free));
+    $('flow-free').hidden = !free;
+    $('flow-deep').hidden = free;
+    if (!free) {
+      if (!$('q-deep').value.trim() && $('q-free').value.trim()) {
+        $('q-deep').value = $('q-free').value;
+      }
+      syncQuickChips($('q-deep'));
+      renderDeepAccess();
+    }
+  }
+
+  /* ── 이용권 코드 ── */
+  function renderPassStatus() {
+    var active = passActive();
+    var text, cls;
+    if (active) {
+      text = '심층 패스 이용 중이에요 · ' + formatDate(state.pass.expiresAt) + '까지 (D-' + daysLeft() + ')';
+      cls = 'is-ok';
+    } else {
+      text = '아직 심층 패스가 열려 있지 않아요. 이용권 코드가 있다면 위에 입력해 주세요.';
+      cls = '';
+    }
+    ['gate-status', 'deep-pass-note'].forEach(function (id) {
+      var node = $(id);
+      if (node) { node.textContent = text; node.className = 'status-line' + (cls ? ' ' + cls : ''); }
+    });
+  }
+
+  function redeemCode(inputEl, statusId) {
+    var raw = (inputEl.value || '').trim();
+    if (!raw) { setStatus(statusId, '이용권 코드를 입력해 주세요.', 'error'); return; }
+    var code = raw.toUpperCase().replace(/\s+/g, '');
+    var codes = CFG.PASS_CODES || {};
+    var entry = codes[code];
+    if (!entry) {
+      setStatus(statusId, '코드를 확인하지 못했어요. 코드를 다시 확인해 주세요.', 'error');
+      return;
+    }
+    var days = entry.days || CFG.PASS_DAYS || 30;
+    savePass({ code: code, unlockedAt: Date.now(), expiresAt: Date.now() + days * DAY_MS, label: entry.label || '' });
+    inputEl.value = '';
+    renderDeepAccess();
+    renderPassStatus();
+    setStatus(statusId, '코드가 적용됐어요. ' + days + '일 동안 심층 풀이가 열려요.', 'ok');
+    if (state.mode === 'deep') {
+      renderDeepAccess();
+      setStatus('deep-status', '30일 심층 패스가 열렸어요. 질문을 적고 카드 세 장을 골라보세요.', 'ok');
+      scrollToEl($('deep-body'));
+    }
+  }
+
+  /* ── AI 설정 ── */
+  function syncAIForm() {
+    var p = $('ai-provider').value;
+    var showKey = p === 'openai' || p === 'anthropic';
+    var showModel = showKey;
+    var showEndpoint = p === 'proxy';
+    toggleRow('ai-key', 'ai-key-label', showKey);
+    toggleRow('ai-model', 'ai-model-label', showModel);
+    toggleRow('ai-endpoint', 'ai-endpoint-label', showEndpoint);
+    if (showModel) {
+      $('ai-model').placeholder = AI.defaultModel(p);
+    }
+  }
+  function toggleRow(inputId, labelId, show) {
+    $(inputId).classList.toggle('is-hidden', !show);
+    $(labelId).classList.toggle('is-hidden', !show);
+  }
+
+  function initAISettings() {
+    var s = AI.getSettings();
+    $('ai-provider').value = s.provider;
+    $('ai-key').value = s.key;
+    $('ai-model').value = s.model;
+    $('ai-endpoint').value = s.endpoint;
+    syncAIForm();
+
+    $('ai-provider').addEventListener('change', syncAIForm);
+    $('ai-save').addEventListener('click', function () {
+      var provider = $('ai-provider').value;
+      var s2 = {
+        provider: provider,
+        key: $('ai-key').value.trim(),
+        model: $('ai-model').value.trim(),
+        endpoint: $('ai-endpoint').value.trim()
+      };
+      if ((provider === 'openai' || provider === 'anthropic') && !s2.key) {
+        setStatus('ai-status', 'API 키를 입력해 주세요.', 'error');
+        return;
+      }
+      if (provider === 'proxy' && !s2.endpoint) {
+        setStatus('ai-status', '프록시 주소를 입력해 주세요.', 'error');
+        return;
+      }
+      AI.saveSettings(s2);
+      updateNoticeDynamic();
+      var r = AI.resolve();
+      if (r.mode === 'local') {
+        setStatus('ai-status', '기기 안 풀이로 설정됐어요.', 'ok');
+      } else {
+        setStatus('ai-status', AI.providerLabel(r.provider) + (r.fromConfig ? ' (config.js 프록시)' : '') + ' 연결로 설정됐어요.', 'ok');
+      }
+    });
+    $('ai-clear').addEventListener('click', function () {
+      AI.clearSettings();
+      $('ai-provider').value = 'local';
+      $('ai-key').value = '';
+      $('ai-model').value = '';
+      $('ai-endpoint').value = '';
+      syncAIForm();
+      updateNoticeDynamic();
+      setStatus('ai-status', 'AI 설정을 지웠어요. 기기 안 풀이로 동작해요.', 'ok');
+    });
+  }
+
+  function updateNoticeDynamic() {
+    var r = AI.resolve();
+    var nodes = document.querySelectorAll('[data-notice-dynamic]');
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (r.mode === 'ai') {
+        n.textContent = '지금은 ' + AI.providerLabel(r.provider) + ' 연결이 켜져 있어요. 버튼을 누르면 적은 고민과 카드 3장이 그곳으로 전송돼요.';
+        n.classList.add('is-ai');
+      } else {
+        n.textContent = '지금은 기기 안 풀이로 만들어요. 버튼을 눌러도 질문과 카드가 밖으로 전송되지 않아요. AI 연결을 켜면 그때만 선택한 AI 서비스로 전송돼요.';
+        n.classList.remove('is-ai');
+      }
+    }
+  }
+
+  /* ── 오늘의 카드 (하루 1장 고정) ── */
+  function dailyCardIdFor(key) {
+    // 날짜 문자열을 시드로 22장 중 한 장을 고정 선택 (FNV-1a)
+    var h = 2166136261;
+    for (var i = 0; i < key.length; i++) {
+      h ^= key.charCodeAt(i);
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    var ids = CARDS.map(function (c) { return c.id; });
+    return ids.length ? ids[h % ids.length] : null;
+  }
+
+  function loadDaily() {
+    try {
+      var raw = localStorage.getItem(DAILY_KEY);
+      if (!raw) return null;
+      var d = JSON.parse(raw);
+      if (d && d.date && d.cardId && E.getCard(d.cardId)) return d;
+    } catch (e) {}
+    return null;
+  }
+
+  function drawDaily() {
+    var today = dateKey();
+    var saved = loadDaily();
+    var isNew = !(saved && saved.date === today);
+    var entry = isNew ? { date: today, cardId: dailyCardIdFor(today) } : saved;
+    if (isNew) {
+      try { localStorage.setItem(DAILY_KEY, JSON.stringify(entry)); } catch (e) {}
+    }
+    state.daily = entry;
+    renderDaily();
+    if (isNew) {
+      var card = E.getCard(entry.cardId);
+      if (card) {
+        addJournal({
+          type: 'daily', typeLabel: '오늘의 카드', topic: '오늘',
+          question: '',
+          cards: [{ id: card.id, name_ko: card.name_ko, orientation: 'upright' }],
+          summary: card.free.act
+        });
+      }
+    }
+    scrollToEl($('daily-result'));
+  }
+
+  function renderDaily() {
+    var wrap = $('daily-result');
+    if (!wrap) return;
+    if (!state.daily) { wrap.hidden = true; wrap.innerHTML = ''; return; }
+    var card = E.getCard(state.daily.cardId);
+    if (!card) { wrap.hidden = true; return; }
+    var res = E.localFree(card, '', '오늘');
+    wrap.innerHTML = '';
+    var grid = el('div', 'reveal-grid');
+    grid.appendChild(cardArtEl(card, 'big'));
+    var info = el('div', 'reveal-info');
+    info.appendChild(el('p', 'reveal-eyebrow', '오늘의 카드 · ' + state.daily.date));
+    var name = el('h2', 'reveal-name', card.name_ko);
+    name.appendChild(el('small', '', card.name_en));
+    info.appendChild(name);
+    info.appendChild(el('p', 'reveal-symbols', card.symbols.join(' · ')));
+    grid.appendChild(info);
+    wrap.appendChild(grid);
+    wrap.appendChild(el('p', 'daily-note', res.view));
+    wrap.appendChild(el('p', 'daily-note', '오늘 해볼 일 · ' + res.act));
+    state.share.daily = {
+      scope: 'daily', badge: '오늘의 카드', date: formatDotDate(Date.now()),
+      title: card.name_ko, subtitle: card.name_en,
+      cards: [{ id: card.id, name_ko: card.name_ko, name_en: card.name_en, image: card.image }],
+      lines: [firstSentence(res.view, 72), '오늘 해볼 일 · ' + res.act],
+      linkCards: [card.id]
+    };
+    wrap.appendChild(shareBox('daily'));
+    wrap.hidden = false;
+    $('daily-draw').textContent = '오늘의 카드 다시 보기';
+  }
+
+  /* ── 내 타로 기록장 (localStorage) ── */
+  function loadJournal() {
+    try {
+      var raw = localStorage.getItem(JOURNAL_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(arr)) arr = [];
+      return arr.filter(function (e) { return e && e.id && Array.isArray(e.cards); }).slice(0, JOURNAL_MAX);
+    } catch (e) { return []; }
+  }
+  function saveJournal() {
+    try { localStorage.setItem(JOURNAL_KEY, JSON.stringify(state.journal.slice(0, JOURNAL_MAX))); } catch (e) {}
+  }
+  function addJournal(data) {
+    var now = Date.now();
+    var entry = {
+      id: 'j' + now + '-' + Math.floor(Math.random() * 1000),
+      createdAt: now,
+      day: dateKey(new Date(now)),
+      type: data.type,
+      typeLabel: data.typeLabel,
+      topic: data.topic || '',
+      question: (data.question || '').slice(0, 500),
+      cards: data.cards || [],
+      summary: (data.summary || '').slice(0, 220),
+      memo: ''
+    };
+    state.journal.unshift(entry);
+    state.journal = state.journal.slice(0, JOURNAL_MAX);
+    saveJournal();
+    renderJournal();
+    return entry;
+  }
+  function findJournal(id) {
+    for (var i = 0; i < state.journal.length; i++) if (state.journal[i].id === id) return state.journal[i];
+    return null;
+  }
+  function updateJournalMemo(id, text) {
+    var entry = findJournal(id);
+    if (!entry) return;
+    entry.memo = String(text || '').slice(0, 120);
+    saveJournal();
+    var inputs = document.querySelectorAll('[data-journal-memo]');
+    for (var i = 0; i < inputs.length; i++) {
+      if (inputs[i].getAttribute('data-journal-memo') === id && inputs[i].value !== entry.memo) inputs[i].value = entry.memo;
+    }
+  }
+  function deleteJournal(id) {
+    state.journal = state.journal.filter(function (e) { return e.id !== id; });
+    saveJournal();
+    renderJournal();
+    showToast('기록을 삭제했어요.');
+  }
+  function clearJournal() {
+    state.journal = [];
+    saveJournal();
+    renderJournal();
+    showToast('기록장을 비웠어요.');
+  }
+
+  var clearTimer = null;
+  function resetClearConfirm() {
+    var btn = $('journal-clear');
+    if (!btn) return;
+    btn.classList.remove('is-confirm');
+    btn.textContent = '전체 지우기';
+    btn.removeAttribute('data-confirm');
+    if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
+  }
+
+  function journalEntryEl(entry, isLatest) {
+    var art = el('article', 'journal-entry' + (isLatest ? ' is-latest' : ''));
+    art.setAttribute('data-journal-id', entry.id);
+    var head = el('header', 'je-head');
+    var label = entry.typeLabel || (entry.type === 'deep' ? '3장' : entry.type === 'daily' ? '오늘의 카드' : '1장');
+    head.appendChild(el('span', 'je-badge je-badge-' + entry.type, label));
+    head.appendChild(el('span', 'je-date', formatStamp(entry.createdAt) + (entry.topic ? ' · ' + entry.topic : '')));
+    var del = el('button', 'je-del', '삭제');
+    del.type = 'button';
+    del.setAttribute('data-journal-delete', entry.id);
+    del.setAttribute('aria-label', '이 기록 삭제');
+    head.appendChild(del);
+    art.appendChild(head);
+
+    if (isLatest && entry.cards && entry.cards.length) {
+      var arts = el('div', 'je-arts');
+      entry.cards.slice(0, 3).forEach(function (c) {
+        var card = E.getCard(c.id);
+        if (card) {
+          var a = cardArtEl(card, 'thumb');
+          a.style.width = '64px';
+          arts.appendChild(a);
+        }
+      });
+      art.appendChild(arts);
+    }
+
+    if (entry.question) {
+      var q = entry.question.length > 120 ? entry.question.slice(0, 119) + '…' : entry.question;
+      art.appendChild(el('p', 'je-q', '“' + q + '”'));
+    }
+    var names = (entry.cards || []).map(function (c) {
+      return (c.name_ko || c.id) + (c.orientation === 'reversed' ? '(역방향)' : '(정방향)');
+    }).join(' · ');
+    if (names) art.appendChild(el('p', 'je-cards', names));
+    if (entry.summary) art.appendChild(el('p', 'je-summary', entry.summary));
+
+    var row = el('div', 'je-memo-row');
+    var inputId = 'memo-' + (isLatest ? 'latest-' : '') + entry.id;
+    var lbl = el('label', 'sr-only', '한 줄 메모');
+    lbl.setAttribute('for', inputId);
+    row.appendChild(lbl);
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    inp.id = inputId;
+    inp.className = 'je-memo';
+    inp.maxLength = 120;
+    inp.placeholder = '한 줄 메모 (예: 오늘 해볼 일)';
+    inp.value = entry.memo || '';
+    inp.setAttribute('data-journal-memo', entry.id);
+    row.appendChild(inp);
+    art.appendChild(row);
+
+    if (isLatest && entry.question) {
+      var reuse = el('button', 'je-reuse', '이 고민 다시 쓰기');
+      reuse.type = 'button';
+      reuse.setAttribute('data-journal-reuse', entry.id);
+      art.appendChild(reuse);
+    }
+    return art;
+  }
+
+  function renderJournal() {
+    var list = state.journal;
+    var count = $('journal-count');
+    if (!count) return;
+    count.textContent = list.length + '개';
+    var empty = $('journal-empty');
+    if (empty) empty.hidden = list.length > 0;
+
+    var latestBox = $('journal-latest');
+    latestBox.innerHTML = '';
+    if (list.length) {
+      latestBox.appendChild(el('p', 'journal-latest-label', '최근 기록'));
+      latestBox.appendChild(journalEntryEl(list[0], true));
+      latestBox.hidden = false;
+    } else {
+      latestBox.hidden = true;
+    }
+
+    var summary = $('journal-all-summary');
+    if (summary) summary.textContent = '전체 기록 보기 (' + list.length + ')';
+    var filtered = list.filter(function (e) { return state.journalFilter === 'all' || e.type === state.journalFilter; });
+    var box = $('journal-list');
+    box.innerHTML = '';
+    filtered.forEach(function (entry) { box.appendChild(journalEntryEl(entry, false)); });
+    var le = $('journal-list-empty');
+    if (le) le.hidden = filtered.length > 0;
+    var clearBtn = $('journal-clear');
+    if (clearBtn) {
+      clearBtn.hidden = list.length === 0;
+      if (!list.length) resetClearConfirm();
+    }
+  }
+
+  /* ── 공유 (PNG 저장 · 링크 복사) ── */
+  function firstSentence(text, max) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
+    var m = t.match(/^.*?[.!?。]\s?/);
+    if (m && m[0].length >= 12) t = m[0].trim();
+    if (max && t.length > max) t = t.slice(0, max - 1) + '…';
+    return t;
+  }
+
+  function shareBox(scope) {
+    var box = el('div', 'share-box');
+    box.setAttribute('data-share-box', scope);
+    var row = el('div', 'share-row');
+    var png = el('button', 'btn outline small', '결과 이미지 저장 (PNG)');
+    png.type = 'button';
+    png.setAttribute('data-share-png', scope);
+    var link = el('button', 'btn ghost small', '링크 복사');
+    link.type = 'button';
+    link.setAttribute('data-share-link', scope);
+    row.appendChild(png);
+    row.appendChild(link);
+    box.appendChild(row);
+    var status = el('p', 'share-status', '');
+    status.setAttribute('data-share-status', scope);
+    status.setAttribute('aria-live', 'polite');
+    box.appendChild(status);
+    return box;
+  }
+
+  function shareUrlFor(payload) {
+    var ids = (payload && payload.linkCards ? payload.linkCards : []).join(',');
+    return SITE_URL + '?cards=' + encodeURIComponent(ids);
+  }
+
+  var toastTimer = null;
+  function showToast(msg) {
+    var t = $('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, 2400);
+  }
+
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand && document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) { return false; }
+  }
+
+  function copyText(text) {
+    return new Promise(function (resolve) {
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text).then(function () { resolve(true); }, function () { resolve(fallbackCopy(text)); });
+          return;
+        }
+      } catch (e) {}
+      resolve(fallbackCopy(text));
+    });
+  }
+
+  function shareLink(scope) {
+    var payload = state.share[scope];
+    if (!payload) return;
+    var url = shareUrlFor(payload);
+    copyText(url).then(function (ok) {
+      var st = document.querySelector('[data-share-status="' + scope + '"]');
+      if (st) st.textContent = ok ? '링크를 복사했어요.' : '링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요.';
+      showToast(ok ? '링크를 복사했어요.' : '링크 복사에 실패했어요.');
+    });
+  }
+
+  function loadImage(src) {
+    return new Promise(function (resolve) {
+      try {
+        var img = new Image();
+        img.onload = function () { resolve(img); };
+        img.onerror = function () { resolve(null); };
+        img.src = src;
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    var rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function wrapLines(ctx, text, maxWidth, maxLines) {
+    var words = String(text || '').split(/\s+/).filter(Boolean);
+    var lines = [];
+    var cur = '';
+    function pushChars(word) {
+      var s = '';
+      for (var i = 0; i < word.length; i++) {
+        var test = s + word.charAt(i);
+        if (ctx.measureText(test).width <= maxWidth || !s) { s = test; }
+        else { lines.push(s); s = word.charAt(i); }
+      }
+      return s;
+    }
+    for (var i = 0; i < words.length; i++) {
+      var test = cur ? cur + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width <= maxWidth) { cur = test; continue; }
+      if (cur) lines.push(cur);
+      if (ctx.measureText(words[i]).width > maxWidth) cur = pushChars(words[i]);
+      else cur = words[i];
+    }
+    if (cur) lines.push(cur);
+    if (lines.length > maxLines) {
+      lines = lines.slice(0, maxLines);
+      var last = lines[maxLines - 1];
+      while (last.length > 1 && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
+      lines[maxLines - 1] = last + '…';
+    }
+    return lines;
+  }
+
+  /* 결과 카드 PNG: 1080 × 1350 */
+  function buildShareCanvas(payload, images) {
+    var W = 1080, H = 1350;
+    var cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    var ctx = cv.getContext('2d');
+    var serif = '"Noto Serif KR", Georgia, "Times New Roman", serif';
+    var sans = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
+
+    // 배경 (종이 느낌)
+    var bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#f7f0e2');
+    bg.addColorStop(1, '#efe4d0');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(185, 139, 78, 0.12)';
+    ctx.beginPath(); ctx.arc(90, 60, 220, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(122, 59, 42, 0.07)';
+    ctx.beginPath(); ctx.arc(1030, 1280, 260, 0, Math.PI * 2); ctx.fill();
+
+    // 프레임
+    ctx.strokeStyle = 'rgba(122, 59, 42, 0.35)';
+    ctx.lineWidth = 2;
+    roundRectPath(ctx, 34, 34, W - 68, H - 68, 28);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // 상단 브랜드
+    ctx.fillStyle = '#7a3b2a';
+    ctx.font = '600 27px ' + serif;
+    ctx.fillText('타로노트 · 카드 한 장, 생각 한 줄', W / 2, 94);
+
+    // 배지
+    var badge = String(payload.badge || '');
+    ctx.font = '700 25px ' + sans;
+    var bw = ctx.measureText(badge).width + 56;
+    ctx.fillStyle = '#7a3b2a';
+    roundRectPath(ctx, W / 2 - bw / 2, 132, bw, 52, 26);
+    ctx.fill();
+    ctx.fillStyle = '#fdf8ef';
+    ctx.fillText(badge, W / 2, 159);
+
+    // 날짜
+    ctx.fillStyle = '#8c7f6d';
+    ctx.font = '400 23px ' + sans;
+    ctx.fillText(String(payload.date || ''), W / 2, 214);
+
+    // 카드 그리기
+    var cards = payload.cards || [];
+    var n = Math.min(cards.length, 3);
+    var cw = n <= 1 ? 320 : 262;
+    var ch = Math.round(cw * 602 / 350);
+    var gap = n <= 1 ? 0 : 36;
+    var totalW = n * cw + (n - 1) * gap;
+    var startX = Math.round((W - totalW) / 2);
+    var cardY = n <= 1 ? 236 : 248;
+
+    for (var i = 0; i < n; i++) {
+      var c = cards[i];
+      var x = startX + i * (cw + gap);
+      var y = cardY;
+      // 카드 뒤 종이 테두리
+      ctx.save();
+      ctx.shadowColor = 'rgba(70, 48, 22, 0.22)';
+      ctx.shadowBlur = 26;
+      ctx.shadowOffsetY = 12;
+      ctx.fillStyle = '#fbf7ef';
+      roundRectPath(ctx, x - 8, y - 8, cw + 16, ch + 16, 16);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      roundRectPath(ctx, x, y, cw, ch, 10);
+      ctx.clip();
+      var img = images[i];
+      if (img && img.naturalWidth) {
+        // cover crop
+        var ir = img.naturalWidth / img.naturalHeight;
+        var br = cw / ch;
+        var sw, sh, sx, sy;
+        if (ir > br) { sh = img.naturalHeight; sw = sh * br; sx = (img.naturalWidth - sw) / 2; sy = 0; }
+        else { sw = img.naturalWidth; sh = sw / br; sx = 0; sy = (img.naturalHeight - sh) / 2; }
+        ctx.drawImage(img, sx, sy, sw, sh, x, y, cw, ch);
+      } else {
+        var g2 = ctx.createLinearGradient(x, y, x + cw, y + ch);
+        g2.addColorStop(0, '#3b3458');
+        g2.addColorStop(1, '#2c2740');
+        ctx.fillStyle = g2;
+        ctx.fillRect(x, y, cw, ch);
+        ctx.fillStyle = '#e8c98d';
+        ctx.font = '400 ' + Math.round(cw * 0.3) + 'px ' + serif;
+        ctx.fillText('✦', x + cw / 2, y + ch / 2 - 20);
+        ctx.font = '700 ' + Math.round(cw * 0.13) + 'px ' + serif;
+        ctx.fillText(String(c.name_ko || ''), x + cw / 2, y + ch / 2 + cw * 0.22);
+      }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(169, 119, 63, 0.55)';
+      ctx.lineWidth = 2;
+      roundRectPath(ctx, x, y, cw, ch, 10);
+      ctx.stroke();
+    }
+
+    var afterCards = cardY + ch + 8;
+    var isMulti = n > 1;
+    var y0 = afterCards + (isMulti ? 46 : 52);
+
+    // 제목
+    var title = String(payload.title || '');
+    ctx.fillStyle = '#2b241c';
+    var titleSize = isMulti ? 42 : 60;
+    ctx.font = '700 ' + titleSize + 'px ' + serif;
+    var tLines = wrapLines(ctx, title, W - 180, isMulti ? 2 : 1);
+    var ty = y0;
+    tLines.forEach(function (line) {
+      ctx.fillText(line, W / 2, ty);
+      ty += titleSize + 14;
+    });
+
+    // 부제 (카드 이름들 / 영문명)
+    if (payload.subtitle) {
+      ctx.fillStyle = '#8c7f6d';
+      ctx.font = isMulti ? '500 25px ' + sans : '400 27px ' + serif;
+      var subLines = wrapLines(ctx, payload.subtitle, W - 200, 1);
+      ctx.fillText(subLines[0] || '', W / 2, ty + 4);
+      ty += isMulti ? 40 : 44;
+    }
+
+    // 핵심 문구 2줄 (둘째 줄까지 들어가도록 여유 있게 배치)
+    var lines = (payload.lines || []).slice(0, 2);
+    var lineSize = isMulti ? 28 : 30;
+    var lineH = isMulti ? 42 : 46;
+    var ly = ty + (isMulti ? 34 : 40);
+    ctx.fillStyle = '#5f5345';
+    ctx.font = '500 ' + lineSize + 'px ' + sans;
+    for (var li = 0; li < lines.length; li++) {
+      var lw = wrapLines(ctx, lines[li], W - 190, 2);
+      for (var lj = 0; lj < lw.length; lj++) {
+        if (ly > 1206) break;
+        ctx.fillText(lw[lj], W / 2, ly);
+        ly += lineH;
+      }
+      ly += 8;
+    }
+
+    // 하단 주소
+    ctx.fillStyle = '#7a3b2a';
+    ctx.font = '700 30px ' + serif;
+    ctx.fillText('tarotnotekr.github.io', W / 2, 1266);
+    ctx.fillStyle = '#8c7f6d';
+    ctx.font = '400 20px ' + sans;
+    ctx.fillText('카드는 결론이 아니라 질문이에요', W / 2, 1306);
+    return cv;
+  }
+
+  function sharePng(scope) {
+    var payload = state.share[scope];
+    if (!payload) return;
+    var statusEl = document.querySelector('[data-share-status="' + scope + '"]');
+    var setSt = function (msg) { if (statusEl) statusEl.textContent = msg; };
+
+    var cv0;
+    var ctx0;
+    try {
+      cv0 = document.createElement('canvas');
+      ctx0 = cv0.getContext ? cv0.getContext('2d') : null;
+    } catch (e) { ctx0 = null; }
+    if (!ctx0) { setSt('이 브라우저에서는 이미지 저장을 지원하지 않아요.'); return; }
+
+    setSt('이미지를 만들고 있어요...');
+    Promise.all(payload.cards.map(function (c) { return c.image ? loadImage(c.image) : Promise.resolve(null); }))
+      .then(function (imgs) {
+        var cv = buildShareCanvas(payload, imgs);
+        var name = 'tarotnote-' + dateKey().replace(/-/g, '') + '-' + scope + '.png';
+        var trigger = function (href, revoke) {
+          var a = document.createElement('a');
+          a.href = href;
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          if (revoke) setTimeout(function () { try { URL.revokeObjectURL(href); } catch (e) {} }, 4000);
+        };
+        try {
+          if (typeof cv.toBlob === 'function') {
+            cv.toBlob(function (blob) {
+              if (!blob) { setSt('이미지를 저장하지 못했어요.'); return; }
+              try { trigger(URL.createObjectURL(blob), true); } catch (e) { trigger(cv.toDataURL('image/png'), false); }
+              setSt('결과 이미지를 저장했어요. (PNG)');
+              showToast('결과 이미지를 저장했어요.');
+            }, 'image/png');
+          } else {
+            trigger(cv.toDataURL('image/png'), false);
+            setSt('결과 이미지를 저장했어요. (PNG)');
+            showToast('결과 이미지를 저장했어요.');
+          }
+        } catch (e) {
+          setSt('이미지를 저장하지 못했어요.');
+        }
+      });
+  }
+
+  /* ── 공유받은 카드 배너 (?cards=...) ── */
+  function initSharedBanner() {
+    var raw = '';
+    try {
+      var qs = new URLSearchParams(window.location.search || '');
+      raw = qs.get('cards') || '';
+    } catch (e) { return; }
+    if (!raw) return;
+    var ids = raw.split(',').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
+    var cards = ids.map(function (id) { return E.getCard(id); }).filter(Boolean);
+    if (!cards.length) return;
+    var box = $('shared-cards');
+    if (!box) return;
+    box.innerHTML = '';
+    cards.forEach(function (c) {
+      var item = el('div', 'shared-card');
+      var a = cardArtEl(c, 'thumb');
+      a.style.width = '48px';
+      item.appendChild(a);
+      var txt = el('div');
+      txt.appendChild(el('b', '', c.name_ko));
+      txt.appendChild(el('small', '', c.name_en));
+      item.appendChild(txt);
+      box.appendChild(item);
+    });
+    $('shared-banner').hidden = false;
+  }
+
+  /* ── 초기화 ── */
+  function applyConfig() {
+    var links = document.querySelectorAll('.gumroad-link');
+    var url = CFG.GUMROAD_URL || 'https://acadora.gumroad.com';
+    for (var i = 0; i < links.length; i++) links[i].setAttribute('href', url);
+    var prices = document.querySelectorAll('.price');
+    var price = CFG.PASS_PRICE || '$2.99';
+    for (var j = 0; j < prices.length; j++) prices[j].textContent = price;
+  }
+
+  function bindEvents() {
+    $('tab-free').addEventListener('click', function () { setMode('free'); });
+    $('tab-deep').addEventListener('click', function () { setMode('deep'); });
+
+    // 고민별 빠른 시작 칩: 질문을 채우고 선택 상태를 표시한 뒤 입력창으로 포커스를 옮긴다.
+    var chips = document.querySelectorAll('.quick-chip');
+    for (var i = 0; i < chips.length; i++) {
+      chips[i].addEventListener('click', function () {
+        var target = $(this.getAttribute('data-target'));
+        if (!target) return;
+        target.value = this.getAttribute('data-text') || '';
+        syncQuickChips(target);
+        target.focus();
+        try { target.setSelectionRange(target.value.length, target.value.length); } catch (e) {}
+      });
+    }
+    ['q-free', 'q-deep'].forEach(function (id) {
+      var ta = $(id);
+      if (ta) ta.addEventListener('input', function () { syncQuickChips(ta); });
+    });
+    syncQuickChips($('q-free'));
+    syncQuickChips($('q-deep'));
+
+    $('free-reset').addEventListener('click', resetFree);
+
+    $('deep-reset').addEventListener('click', function () {
+      resetDeep();
+      scrollToEl($('deep-slots'));
+    });
+    $('deep-run').addEventListener('click', runDeep);
+
+    $('gate-redeem').addEventListener('click', function () { redeemCode($('gate-code'), 'gate-status'); });
+    $('gate-code').addEventListener('keydown', function (e) { if (e.key === 'Enter') redeemCode($('gate-code'), 'gate-status'); });
+
+    $('daily-draw').addEventListener('click', drawDaily);
+
+    $('shared-dismiss').addEventListener('click', function () { $('shared-banner').hidden = true; });
+    $('shared-go').addEventListener('click', function () {
+      setMode('free');
+      scrollToEl($('deck-free'));
+    });
+
+    // 결과 안의 버튼(모드 전환·꼬리질문 칩·보내기·다시 뽑기·공유·기록장)
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var sw = t.closest('[data-switch]');
+      if (sw) { setMode(sw.getAttribute('data-switch')); return; }
+      var chip = t.closest('[data-followup]');
+      if (chip) { submitFollowup(chip.getAttribute('data-followup')); return; }
+      if (t.closest('#followup-submit')) { submitFollowup(); return; }
+      if (t.closest('[data-action="deep-reset-again"]')) {
+        resetDeep();
+        scrollToEl($('deep-slots'));
+        return;
+      }
+      var sPng = t.closest('[data-share-png]');
+      if (sPng) { sharePng(sPng.getAttribute('data-share-png')); return; }
+      var sLink = t.closest('[data-share-link]');
+      if (sLink) { shareLink(sLink.getAttribute('data-share-link')); return; }
+
+      var jTab = t.closest('.journal-tab');
+      if (jTab) {
+        state.journalFilter = jTab.getAttribute('data-filter') || 'all';
+        var tabs = document.querySelectorAll('.journal-tab');
+        for (var i = 0; i < tabs.length; i++) {
+          var on = tabs[i] === jTab;
+          tabs[i].classList.toggle('is-active', on);
+          tabs[i].setAttribute('aria-selected', String(on));
+        }
+        renderJournal();
+        return;
+      }
+      var jDel = t.closest('[data-journal-delete]');
+      if (jDel) { deleteJournal(jDel.getAttribute('data-journal-delete')); return; }
+      var jReuse = t.closest('[data-journal-reuse]');
+      if (jReuse) {
+        var entry = findJournal(jReuse.getAttribute('data-journal-reuse'));
+        if (entry && entry.question) {
+          setMode('free');
+          $('q-free').value = entry.question;
+          syncQuickChips($('q-free'));
+          if (E.TOPICS_FREE.indexOf(entry.topic) >= 0) { state.free.topic = entry.topic; renderTopics('free'); }
+          scrollToEl($('q-free'));
+          try { $('q-free').focus(); } catch (err) {}
+          showToast('최근 고민을 불러왔어요.');
+        }
+        return;
+      }
+      if (t.closest('#journal-clear')) {
+        var btn = $('journal-clear');
+        if (btn.getAttribute('data-confirm') === '1') {
+          clearJournal();
+          resetClearConfirm();
+        } else {
+          btn.setAttribute('data-confirm', '1');
+          btn.classList.add('is-confirm');
+          btn.textContent = '한 번 더 누르면 전체 삭제';
+          if (clearTimer) clearTimeout(clearTimer);
+          clearTimer = setTimeout(resetClearConfirm, 4000);
+        }
+        return;
+      }
+    });
+
+    document.addEventListener('input', function (e) {
+      var t = e.target;
+      if (t && t.getAttribute && t.getAttribute('data-journal-memo')) {
+        updateJournalMemo(t.getAttribute('data-journal-memo'), t.value);
+      }
+    });
+
+    var fu = $('result-deep');
+    fu.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target && e.target.id === 'followup-input') {
+        submitFollowup();
+      }
+    });
+  }
+
+  function init() {
+    state.pass = loadPass();
+    applyConfig();
+
+    state.journal = loadJournal();
+    var savedDaily = loadDaily();
+    if (savedDaily && savedDaily.date === dateKey()) state.daily = savedDaily;
+
+    state.free.shuffled = shuffle(CARDS.map(function (c) { return c.id; }));
+    state.deep.shuffled = shuffle(CARDS.map(function (c) { return c.id; }));
+
+    renderTopics('free');
+    renderTopics('deep');
+    renderDeckFree();
+    renderDeepSlots();
+    renderDeepAccess();
+    renderPassStatus();
+    renderJournal();
+    if (state.daily) renderDaily();
+    initSharedBanner();
+    updateNoticeDynamic();
+    initAISettings();
+    bindEvents();
+    window.TarotNoteApp = {
+      dateKey: dateKey,
+      dailyCardIdFor: dailyCardIdFor,
+      shareUrlFor: shareUrlFor,
+      JOURNAL_KEY: JOURNAL_KEY,
+      DAILY_KEY: DAILY_KEY
+    };
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

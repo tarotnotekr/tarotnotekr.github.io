@@ -24,11 +24,15 @@
 
   var state = {
     mode: 'free',
-    free: { topic: E.TOPICS_FREE[0], card: null, shuffled: [] },
+    free: {
+      topic: E.TOPICS_FREE[0], card: null, shuffled: [],
+      loading: false, aiReading: null, aiFallback: false, aiFallbackReason: '', requestId: 0
+    },
     deep: {
       topic: E.TOPICS_DEEP[0], picks: [], shuffled: [],
       reading: null, input: null, sampleKey: null, source: null, provider: null,
       fallback: false, fallbackReason: '', loading: false,
+      aiReading: null, aiFollowups: null, aiFallback: false, requestId: 0,
       followupUsed: false, followupLoading: false, followupResult: null
     },
     pass: null,
@@ -246,17 +250,57 @@
   }
 
   function pickFree(cardId) {
-    if (state.free.card) return;
+    if (state.free.card || state.free.loading) return;
     state.free.card = E.getCard(cardId);
+    state.free.aiReading = null;
+    state.free.aiFallback = false;
+    state.free.aiFallbackReason = '';
     renderDeckFree();
-    renderFreeResult();
     $('free-reset').hidden = false;
+
+    var question = $('q-free').value.trim();
+    if (AI.proxyEnabled() && question) {
+      startFreeAi(question);
+      return;
+    }
+    renderFreeResult();
     scrollToEl($('free-picked'));
     recordFree();
   }
 
+  function startFreeAi(question) {
+    var card = state.free.card;
+    if (!card) return;
+    state.free.loading = true;
+    var reqId = ++state.free.requestId;
+    renderFreeLoading();
+    scrollToEl($('free-picked'));
+    AI.requestFree(card, question, state.free.topic).then(function (res) {
+      if (reqId !== state.free.requestId || !state.free.card) return;
+      state.free.loading = false;
+      if (res && res.source === 'ai' && res.reading) {
+        state.free.aiReading = res.reading;
+        state.free.aiFallback = false;
+        state.free.aiFallbackReason = '';
+      } else {
+        state.free.aiReading = null;
+        state.free.aiFallback = true;
+        state.free.aiFallbackReason = (res && res.fallbackReason) || '';
+      }
+      renderDeckFree();
+      renderFreeResult();
+      scrollToEl($('free-picked'));
+      recordFree();
+    });
+  }
+
   function resetFree() {
+    state.free.requestId++;
+    state.free.loading = false;
     state.free.card = null;
+    state.free.aiReading = null;
+    state.free.aiFallback = false;
+    state.free.aiFallbackReason = '';
     state.free.shuffled = shuffle(CARDS.map(function (c) { return c.id; }));
     $('free-reset').hidden = true;
     $('free-picked').hidden = true;
@@ -270,22 +314,23 @@
     var card = state.free.card;
     if (!card) return;
     var question = $('q-free').value.trim();
-    var res = E.localFree(card, question, state.free.topic);
+    var res = state.free.aiReading ? null : E.localFree(card, question, state.free.topic);
+    var summary = state.free.aiReading ? state.free.aiReading.summary : res.act;
     addJournal({
       type: 'one', typeLabel: '1장', topic: state.free.topic,
       question: questionSaveEnabled() ? question : '',
       cards: [{ id: card.id, name_ko: card.name_ko, orientation: 'upright' }],
-      summary: res.act
+      summary: summary
     });
   }
 
-  function renderFreeResult() {
-    var card = state.free.card;
-    if (!card) return;
-    var question = $('q-free').value.trim();
-    var topic = state.free.topic;
-    var res = E.localFree(card, question, topic);
+  function aiFallbackBadge() {
+    var badge = el('p', 'ai-fallback-badge', '오늘 AI 풀이량이 잠시 마감되어 기본 풀이를 보여드려요.');
+    badge.setAttribute('role', 'status');
+    return badge;
+  }
 
+  function renderFreeReveal(card, topic) {
     var wrap = $('free-picked');
     wrap.innerHTML = '';
     var grid = el('div', 'reveal-grid');
@@ -299,36 +344,103 @@
     grid.appendChild(info);
     wrap.appendChild(grid);
     wrap.hidden = false;
+  }
+
+  function renderFreeLoading() {
+    var card = state.free.card;
+    if (!card) return;
+    renderFreeReveal(card, state.free.topic);
+    var out = $('result-free');
+    out.innerHTML = '';
+    var box = el('div', 'ai-loading');
+    box.setAttribute('role', 'status');
+    box.appendChild(el('span', 'ai-loading-orn', '✦'));
+    box.appendChild(el('span', '', '카드를 읽으며 사연을 살펴보는 중이에요...'));
+    out.appendChild(box);
+  }
+
+  function renderFreeResult() {
+    var card = state.free.card;
+    if (!card) return;
+    var question = $('q-free').value.trim();
+    var topic = state.free.topic;
+    var ai = state.free.aiReading;
+
+    renderFreeReveal(card, topic);
 
     var out = $('result-free');
     out.innerHTML = '';
     var cardWrap = el('article', 'reading-card');
 
-    var b1 = el('section', 'reading-block');
-    var h1 = el('h3');
-    h1.appendChild(el('span', 'num-badge', '1'));
-    h1.appendChild(document.createTextNode('오늘의 관점'));
-    b1.appendChild(h1);
-    b1.appendChild(el('p', '', res.view));
-    cardWrap.appendChild(b1);
+    if (ai) {
+      cardWrap.appendChild(el('p', 'kicker', '무료 · 카드 한 장 · AI 풀이'));
+      cardWrap.appendChild(el('h2', 'reading-headline', ai.summary));
+      if (question) {
+        var qText = question;
+        if (qText.length > 150) qText = qText.slice(0, 149) + '…';
+        cardWrap.appendChild(el('p', 'reading-question', '“' + qText + '”'));
+      }
+      cardWrap.appendChild(el('p', 'reading-meta', '풀이 방식: AI 풀이 · ' + AI.providerLabel('worker') + ' · 주제: ' + topic));
 
-    var b2 = el('section', 'reading-block action-block');
-    var h2 = el('h3');
-    h2.appendChild(el('span', 'num-badge', '2'));
-    h2.appendChild(document.createTextNode('오늘 해볼 일'));
-    b2.appendChild(h2);
-    b2.appendChild(el('p', 'action-title', res.act));
-    cardWrap.appendChild(b2);
+      var a1 = el('section', 'reading-block');
+      var ah1 = el('h3');
+      ah1.appendChild(el('span', 'num-badge', '1'));
+      ah1.appendChild(document.createTextNode('핵심 통찰'));
+      a1.appendChild(ah1);
+      a1.appendChild(el('p', '', ai.insight));
+      cardWrap.appendChild(a1);
 
-    cardWrap.appendChild(el('p', 'fine', '이 풀이는 이 기기 안에서만 만들었어요. 질문과 카드는 서버로 보내지 않았어요.'));
+      var a2 = el('section', 'reading-block action-block');
+      var ah2 = el('h3');
+      ah2.appendChild(el('span', 'num-badge', '2'));
+      ah2.appendChild(document.createTextNode('지금 해볼 일'));
+      a2.appendChild(ah2);
+      a2.appendChild(el('p', 'action-title', ai.action));
+      cardWrap.appendChild(a2);
 
-    state.share.free = {
-      scope: 'free', badge: '무료 · 카드 한 장', date: formatDotDate(Date.now()),
-      title: card.name_ko, subtitle: card.name_en,
-      cards: [{ id: card.id, name_ko: card.name_ko, name_en: card.name_en, image: card.image }],
-      lines: [firstSentence(res.view, 72), '오늘 해볼 일 · ' + res.act],
-      linkCards: [card.id]
-    };
+      cardWrap.appendChild(el('p', 'fine', ai.disclaimer));
+      cardWrap.appendChild(el('p', 'fine', '이 풀이는 무료 AI(Gemini)가 만들었어요. 무료 체험에서는 입력한 내용이 Google 제품·머신러닝 개선에 사용될 수 있어요.'));
+
+      state.share.free = {
+        scope: 'free', badge: '무료 · 카드 한 장', date: formatDotDate(Date.now()),
+        title: card.name_ko, subtitle: card.name_en,
+        cards: [{ id: card.id, name_ko: card.name_ko, name_en: card.name_en, image: card.image }],
+        lines: [firstSentence(ai.summary + ' ' + ai.insight, 72), '지금 해볼 일 · ' + ai.action],
+        linkCards: [card.id]
+      };
+    } else {
+      var res = E.localFree(card, question, topic);
+
+      if (state.free.aiFallback) cardWrap.appendChild(aiFallbackBadge());
+
+      var b1 = el('section', 'reading-block');
+      var h1 = el('h3');
+      h1.appendChild(el('span', 'num-badge', '1'));
+      h1.appendChild(document.createTextNode('오늘의 관점'));
+      b1.appendChild(h1);
+      b1.appendChild(el('p', '', res.view));
+      cardWrap.appendChild(b1);
+
+      var b2 = el('section', 'reading-block action-block');
+      var h2 = el('h3');
+      h2.appendChild(el('span', 'num-badge', '2'));
+      h2.appendChild(document.createTextNode('오늘 해볼 일'));
+      b2.appendChild(h2);
+      b2.appendChild(el('p', 'action-title', res.act));
+      cardWrap.appendChild(b2);
+
+      cardWrap.appendChild(el('p', 'fine', state.free.aiFallback
+        ? '기본 풀이는 이 기기 안에서 만들었어요.'
+        : '이 풀이는 이 기기 안에서만 만들었어요. 질문과 카드는 서버로 보내지 않았어요.'));
+
+      state.share.free = {
+        scope: 'free', badge: '무료 · 카드 한 장', date: formatDotDate(Date.now()),
+        title: card.name_ko, subtitle: card.name_en,
+        cards: [{ id: card.id, name_ko: card.name_ko, name_en: card.name_en, image: card.image }],
+        lines: [firstSentence(res.view, 72), '오늘 해볼 일 · ' + res.act],
+        linkCards: [card.id]
+      };
+    }
     cardWrap.appendChild(shareBox('free'));
 
     var deepBtn = el('button', 'btn outline', '카드 세 장으로 더 깊이 보기 →');
@@ -350,13 +462,17 @@
     }
   }
 
+  function deepHasResult() {
+    return !!(state.deep.reading || state.deep.aiReading);
+  }
+
   function renderDeepSlots() {
     var box = $('deep-slots');
     box.innerHTML = '';
     var ol = el('ol', 'slot-steps');
     E.SLOTS.forEach(function (slot, i) {
       var done = state.deep.picks.length > i;
-      var current = state.deep.picks.length === i && !state.deep.reading;
+      var current = state.deep.picks.length === i && !deepHasResult();
       var li = el('li', done ? 'is-done' : (current ? 'is-current' : ''));
       li.appendChild(el('span', 'slot-num', String(i + 1)));
       li.appendChild(el('span', '', (i + 1) + '번 ' + E.SLOT_LABELS[slot]));
@@ -388,7 +504,7 @@
     var guide = document.createElement('p');
     guide.className = 'deck-guide';
     guide.style.margin = '0 0 10px';
-    if (state.deep.reading) {
+    if (deepHasResult()) {
       guide.textContent = '세 장의 카드를 모두 펼쳤어요. 아래에서 풀이를 확인하세요.';
     } else if (state.deep.picks.length < 3) {
       guide.textContent = (state.deep.picks.length + 1) + '번 자리 · ' + E.SLOT_LABELS[E.SLOTS[state.deep.picks.length]] + ' 카드를 골라보세요.';
@@ -408,7 +524,7 @@
   function renderDeckDeep() {
     var deck = $('deck-deep');
     deck.innerHTML = '';
-    var locked = state.deep.picks.length >= 3 || !!state.deep.reading || state.deep.loading;
+    var locked = state.deep.picks.length >= 3 || deepHasResult() || state.deep.loading;
     state.deep.shuffled.forEach(function (cardId, idx) {
       var b = el('button', 'deck-card');
       b.type = 'button';
@@ -428,12 +544,12 @@
 
   function updateDeepRunButton() {
     var btn = $('deep-run');
-    var ready = passActive() && state.deep.picks.length === 3 && !state.deep.reading && !state.deep.loading;
+    var ready = passActive() && state.deep.picks.length === 3 && !deepHasResult() && !state.deep.loading;
     btn.disabled = !ready;
   }
 
   function pickDeep(cardId) {
-    if (state.deep.reading || state.deep.loading) return;
+    if (deepHasResult() || state.deep.loading) return;
     if (state.deep.picks.length >= 3) return;
     if (state.deep.picks.indexOf(cardId) >= 0) return;
     state.deep.picks.push(cardId);
@@ -446,9 +562,13 @@
   }
 
   function resetDeep() {
+    state.deep.requestId++;
     state.deep.picks = [];
     state.deep.shuffled = shuffle(CARDS.map(function (c) { return c.id; }));
     state.deep.reading = null;
+    state.deep.aiReading = null;
+    state.deep.aiFollowups = null;
+    state.deep.aiFallback = false;
     state.deep.input = null;
     state.deep.sampleKey = null;
     state.deep.source = null;
@@ -482,11 +602,50 @@
     state.deep.input = input;
     state.deep.loading = true;
     state.deep.reading = null;
+    state.deep.aiReading = null;
+    state.deep.aiFollowups = null;
+    state.deep.aiFallback = false;
+    state.deep.fallback = false;
+    state.deep.fallbackReason = '';
     state.deep.followupUsed = false;
     state.deep.followupLoading = false;
     state.deep.followupResult = null;
 
     var mode = AI.resolve().mode;
+    if (AI.proxyEnabled()) {
+      var reqId = ++state.deep.requestId;
+      setStatus('deep-status', '카드를 읽으며 사연을 살펴보는 중이에요...', 'loading');
+      updateDeepRunButton();
+      renderDeckDeep();
+      renderDeepSlots();
+      AI.requestDeepViaProxy(input).then(function (res) {
+        if (reqId !== state.deep.requestId || !state.deep.loading) return;
+        state.deep.loading = false;
+        if (res && res.source === 'ai' && res.reading) {
+          state.deep.aiReading = res.reading;
+          state.deep.aiFollowups = computeDeepFollowups(input);
+          state.deep.source = 'ai';
+          state.deep.provider = 'worker';
+          state.deep.reading = null;
+        } else {
+          var loc = E.localDeep(input);
+          state.deep.reading = loc.reading;
+          state.deep.sampleKey = loc.sampleKey || null;
+          state.deep.source = loc.source;
+          state.deep.provider = 'local';
+          state.deep.aiFallback = true;
+          state.deep.fallbackReason = (res && res.fallbackReason) || '';
+        }
+        setStatus('deep-status', '', '');
+        renderDeckDeep();
+        renderDeepSlots();
+        renderDeepResult();
+        scrollToEl($('result-deep'));
+        recordDeep();
+      });
+      return;
+    }
+
     setStatus('deep-status', mode === 'local' ? '카드 세 장을 읽고 있어요...' : 'AI와 함께 카드 세 장을 읽고 있어요...', 'loading');
     updateDeepRunButton();
     renderDeckDeep();
@@ -529,15 +688,26 @@
     return parts.join(' · ');
   }
 
+  function computeDeepFollowups(input) {
+    try {
+      var local = E.localDeep(input);
+      if (local && local.reading && Array.isArray(local.reading.suggested_followups)) {
+        return local.reading.suggested_followups.slice(0, 3);
+      }
+    } catch (e) {}
+    return [];
+  }
+
   function renderDeepResult() {
     var out = $('result-deep');
     var r = state.deep.reading;
-    if (!r) { out.innerHTML = ''; return; }
+    var ar = state.deep.aiReading;
+    if (!r && !ar) { out.innerHTML = ''; return; }
     out.innerHTML = '';
 
     var card = el('article', 'reading-card');
     card.appendChild(el('p', 'kicker', '심층 · 카드 세 장'));
-    card.appendChild(el('h2', 'reading-headline', r.headline));
+    card.appendChild(el('h2', 'reading-headline', ar ? ar.summary : r.headline));
 
     if (state.deep.input && state.deep.input.question) {
       var qText = state.deep.input.question;
@@ -560,44 +730,84 @@
 
     var metaText = '풀이 방식: ' + sourceLine() + ' · 주제: ' + state.deep.input.topic;
     card.appendChild(el('p', 'reading-meta', metaText));
-    if (state.deep.fallback) {
+    if (state.deep.aiFallback) {
+      card.appendChild(aiFallbackBadge());
+    } else if (state.deep.fallback) {
       card.appendChild(el('p', 'fine', 'AI 연결이 되지 않아 기기 안 풀이로 보여드렸어요.'));
     }
 
-    var sections = [
-      ['1', '지금 반복되는 패턴', r.pattern],
-      ['2', '놓친 점', r.blind_spot],
-      ['3', '3장 연결 풀이', r.connection_story]
-    ];
-    sections.forEach(function (s) {
-      var b = el('section', 'reading-block');
-      var h = el('h3');
-      h.appendChild(el('span', 'num-badge', s[0]));
-      h.appendChild(document.createTextNode(s[1]));
-      b.appendChild(h);
-      b.appendChild(el('p', '', s[2]));
-      card.appendChild(b);
-    });
+    if (ar) {
+      var insightSec = el('section', 'reading-block');
+      var ih = el('h3');
+      ih.appendChild(el('span', 'num-badge', '1'));
+      ih.appendChild(document.createTextNode('핵심 통찰'));
+      insightSec.appendChild(ih);
+      insightSec.appendChild(el('p', '', ar.insight));
+      card.appendChild(insightSec);
 
-    var act = el('section', 'reading-block action-block');
-    var ah = el('h3');
-    ah.appendChild(el('span', 'num-badge', '4'));
-    ah.appendChild(document.createTextNode('다음 행동'));
-    act.appendChild(ah);
-    act.appendChild(el('p', 'action-title', r.next_action.title));
-    var ol = el('ol', 'action-steps');
-    r.next_action.steps.forEach(function (step) { ol.appendChild(el('li', '', step)); });
-    act.appendChild(ol);
-    act.appendChild(el('p', 'card-basis', '카드 근거: ' + r.next_action.card_basis));
-    card.appendChild(act);
+      var num = 2;
+      (ar.deepSections || []).forEach(function (sec) {
+        var sb = el('section', 'reading-block');
+        var sh = el('h3');
+        sh.appendChild(el('span', 'num-badge', String(num++)));
+        sh.appendChild(document.createTextNode(sec.title || ''));
+        sb.appendChild(sh);
+        if (Array.isArray(sec.items) && sec.items.length) {
+          var list = el('ol', 'action-steps');
+          sec.items.forEach(function (item) { list.appendChild(el('li', '', item)); });
+          sb.appendChild(list);
+        } else {
+          sb.appendChild(el('p', '', sec.body || ''));
+        }
+        card.appendChild(sb);
+      });
 
-    var wo = el('section', 'reading-block');
-    var wh = el('h3');
-    wh.appendChild(el('span', 'num-badge', '5'));
-    wh.appendChild(document.createTextNode('주의할 점'));
-    wo.appendChild(wh);
-    wo.appendChild(el('p', '', r.watch_out));
-    card.appendChild(wo);
+      var aiAct = el('section', 'reading-block action-block');
+      var aih = el('h3');
+      aih.appendChild(el('span', 'num-badge', String(num++)));
+      aih.appendChild(document.createTextNode('지금 해볼 일'));
+      aiAct.appendChild(aih);
+      aiAct.appendChild(el('p', 'action-title', ar.action));
+      card.appendChild(aiAct);
+
+      card.appendChild(el('p', 'fine', ar.disclaimer));
+      card.appendChild(el('p', 'fine', '이 풀이는 무료 AI(Gemini)가 만들었어요. 무료 체험에서는 입력한 내용이 Google 제품·머신러닝 개선에 사용될 수 있어요.'));
+    } else {
+      var sections = [
+        ['1', '지금 반복되는 패턴', r.pattern],
+        ['2', '놓친 점', r.blind_spot],
+        ['3', '3장 연결 풀이', r.connection_story]
+      ];
+      sections.forEach(function (s) {
+        var b = el('section', 'reading-block');
+        var h = el('h3');
+        h.appendChild(el('span', 'num-badge', s[0]));
+        h.appendChild(document.createTextNode(s[1]));
+        b.appendChild(h);
+        b.appendChild(el('p', '', s[2]));
+        card.appendChild(b);
+      });
+
+      var act = el('section', 'reading-block action-block');
+      var ah = el('h3');
+      ah.appendChild(el('span', 'num-badge', '4'));
+      ah.appendChild(document.createTextNode('다음 행동'));
+      act.appendChild(ah);
+      act.appendChild(el('p', 'action-title', r.next_action.title));
+      var ol = el('ol', 'action-steps');
+      r.next_action.steps.forEach(function (step) { ol.appendChild(el('li', '', step)); });
+      act.appendChild(ol);
+      act.appendChild(el('p', 'card-basis', '카드 근거: ' + r.next_action.card_basis));
+      card.appendChild(act);
+
+      var wo = el('section', 'reading-block');
+      var wh = el('h3');
+      wh.appendChild(el('span', 'num-badge', '5'));
+      wh.appendChild(document.createTextNode('주의할 점'));
+      wo.appendChild(wh);
+      wo.appendChild(el('p', '', r.watch_out));
+      card.appendChild(wo);
+    }
 
     // 꼬리질문 영역
     var fa = el('section', 'followup-area');
@@ -617,7 +827,8 @@
       fa.appendChild(el('h3', '', '같은 카드로 한 번 더 물어보기'));
       fa.appendChild(el('p', 'fine', '꼬리질문은 이 풀이에서 한 번만 할 수 있어요.'));
       var chips = el('div', 'followup-chips');
-      (r.suggested_followups || []).forEach(function (q) {
+      var followups = ar ? (state.deep.aiFollowups || []) : (r.suggested_followups || []);
+      followups.forEach(function (q) {
         var chip = el('button', 'followup-chip', q);
         chip.type = 'button';
         chip.setAttribute('data-followup', q);
@@ -663,9 +874,11 @@
     });
     state.share.deep = {
       scope: 'deep', badge: '심층 · 카드 세 장', date: formatDotDate(Date.now()),
-      title: r.headline, subtitle: deepCards.map(function (c) { return c.name_ko; }).join(' · '),
+      title: ar ? ar.summary : r.headline, subtitle: deepCards.map(function (c) { return c.name_ko; }).join(' · '),
       cards: deepCards,
-      lines: [firstSentence(r.pattern, 72), '다음 행동 · ' + r.next_action.title],
+      lines: ar
+        ? [firstSentence(ar.insight, 72), '지금 해볼 일 · ' + ar.action]
+        : [firstSentence(r.pattern, 72), '다음 행동 · ' + r.next_action.title],
       linkCards: deepCards.map(function (c) { return c.id; })
     };
     card.appendChild(shareBox('deep'));
@@ -675,20 +888,21 @@
 
   function recordDeep() {
     var r = state.deep.reading;
+    var ar = state.deep.aiReading;
     var input = state.deep.input;
-    if (!r || !input) return;
+    if ((!r && !ar) || !input) return;
     addJournal({
       type: 'deep', typeLabel: '3장', topic: input.topic,
       question: questionSaveEnabled() ? input.question : '',
       cards: input.cards.map(function (c) {
         return { id: c.id, name_ko: c.name_ko, orientation: c.orientation || 'upright' };
       }),
-      summary: r.headline
+      summary: ar ? ar.summary : r.headline
     });
   }
 
   function submitFollowup(text) {
-    if (state.deep.followupUsed || state.deep.followupLoading || !state.deep.reading) return;
+    if (state.deep.followupUsed || state.deep.followupLoading || (!state.deep.reading && !state.deep.aiReading)) return;
     var q = (text !== undefined ? text : ($('followup-input') ? $('followup-input').value : '')).trim();
     if (!q) {
       var st = $('followup-status');
@@ -713,7 +927,16 @@
       renderDeepResult();
       scrollToEl($('followup-result'));
     };
-    var p = AI.requestFollowup(state.deep.input, state.deep.reading, q);
+    var p;
+    if (AI.proxyEnabled() || !state.deep.reading) {
+      // 무료 AI 풀이 뒤 꼬리질문은 기기 안 로컬 엔진으로 답합니다.
+      var localFu = E.localFollowup(state.deep.input, state.deep.reading, q);
+      localFu.provider = 'local';
+      p = Promise.resolve(localFu);
+      mode = 'local';
+    } else {
+      p = AI.requestFollowup(state.deep.input, state.deep.reading, q);
+    }
     if (mode === 'local') {
       setTimeout(function () { p.then(finish); }, 250);
     } else {
@@ -844,12 +1067,34 @@
     });
   }
 
+  function updateProxyCopy() {
+    var on = AI.proxyEnabled();
+    var notes = document.querySelectorAll('[data-ai-proxy-note]');
+    for (var i = 0; i < notes.length; i++) notes[i].hidden = !on;
+    var freeNote = document.querySelector('[data-privacy-note-free]');
+    if (freeNote) {
+      freeNote.textContent = on
+        ? '이름·생년월일 없이 무료 1장 · 무료 AI(Gemini)가 고민을 읽어요'
+        : '이름·생년월일 없이 무료 1장 · 고민은 내 기기에서만 처리';
+    }
+    var more = document.querySelector('[data-privacy-more-free]');
+    if (more) {
+      more.textContent = on
+        ? '적은 고민과 뽑은 카드 1장은 무료 풀이를 누를 때 중계 서버(Cloudflare Worker)를 거쳐 Google Gemini 무료 등급으로 전송돼요. 무료 등급에서는 입력한 내용과 AI 응답이 Google 제품·머신러닝 개선에 사용될 수 있고, 사람 검토자가 읽을 수 있어요. 이름·생년월일·연락처는 보내지 않아요.'
+        : '적은 고민과 뽑은 카드는 무료 풀이에서 이 기기 밖으로 나가지 않아요. 3장 심층 풀이를 누를 때만 고민과 카드 3장이 풀이를 만드는 곳으로 전송되며, 이름·생년월일·연락처는 보내지 않아요.';
+    }
+  }
+
   function updateNoticeDynamic() {
     var r = AI.resolve();
+    var proxyOn = AI.proxyEnabled();
     var nodes = document.querySelectorAll('[data-notice-dynamic]');
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i];
-      if (r.mode === 'ai') {
+      if (proxyOn) {
+        n.textContent = '지금은 무료 AI(Gemini) 연결이 켜져 있어요. 버튼을 누르면 적은 고민과 카드 3장이 중계 서버를 거쳐 Google Gemini로 전송돼요. 무료 체험에서는 입력 내용이 Google 제품·머신러닝 개선에 사용될 수 있어요.';
+        n.classList.add('is-ai');
+      } else if (r.mode === 'ai') {
         n.textContent = '지금은 ' + AI.providerLabel(r.provider) + ' 연결이 켜져 있어요. 버튼을 누르면 적은 고민과 카드 3장이 그곳으로 전송돼요.';
         n.classList.add('is-ai');
       } else {
@@ -1723,6 +1968,7 @@
     renderJournal();
     if (state.daily) renderDaily();
     initSharedBanner();
+    updateProxyCopy();
     updateNoticeDynamic();
     initAISettings();
     bindEvents();
@@ -1730,6 +1976,7 @@
       dateKey: dateKey,
       dailyCardIdFor: dailyCardIdFor,
       shareUrlFor: shareUrlFor,
+      aiProxyEnabled: AI.proxyEnabled,
       JOURNAL_KEY: JOURNAL_KEY,
       DAILY_KEY: DAILY_KEY
     };

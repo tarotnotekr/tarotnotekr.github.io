@@ -33,6 +33,7 @@
 - 같은 카드로 꼬리질문 **1회**만 입력·응답할 수 있고, 사용 후에는 안내 문구로 바뀝니다.
 
 ### 풀이 엔진
+0. `config.js`의 `AI_PROXY_URL`(무료 Gemini 중계 Worker)이 설정돼 있으면 무료 1장·심층 3장을 `POST {AI_PROXY_URL}/reading`으로 요청합니다. Worker가 없거나 한도 초과·오류면 기존 로컬 엔진으로 자동 폴백하고 "오늘 AI 풀이량이 잠시 마감되어 기본 풀이를 보여드려요." 배지를 보여 줍니다. 비워 두면 기존 방식 그대로입니다.
 1. `config.js`의 `API_ENDPOINT`(프록시)가 설정돼 있으면 그곳으로 요청합니다.
 2. 또는 페이지 아래 **AI 연결 설정(선택)** 에서 OpenAI / Anthropic Claude / 프록시를 입력하면
    스펙의 시스템 프롬프트와 JSON 스키마로 실제 LLM API를 호출합니다.
@@ -59,8 +60,9 @@ data/cards.js         메이저 아르카나 22장 데이터 (상징·관점·�
 data/samples.js       스펙 샘플 조합 A/B/C와 꼬리질문 예시
 images/rws-00.jpg ~ rws-21.jpg  메이저 아르카나 22장 라이더 웨이트 스미스 그림(1909, 퍼블릭 도메인 · Pamela Colman Smith)
 engine.js             로컬 풀이 엔진, 프롬프트, JSON 스키마, 검증
-ai.js                 AI 연결(OpenAI / Anthropic / 프록시)과 폴백
+ai.js                 AI 연결(OpenAI / Anthropic / 프록시 / 무료 Gemini Worker)과 폴백
 app.js                화면 동작 (카드 뽑기, 풀이 표시, 패스 코드, AI 설정, 기록장, 오늘의 카드, 공유)
+worker/               무료 Gemini AI 중계 Cloudflare Worker (index.js·wrangler.toml·README.md·test.mjs)
 schemas/              스펙의 JSON Schema 파일
 favicon.svg
 .nojekyll
@@ -70,6 +72,11 @@ favicon.svg
 
 - 카드 그림은 `data/cards.js`의 각 카드 `image` 필드(`images/rws-XX.jpg`)로 연결되며, 이미지가 열리지 않으면 `app.js`의 `cardFallbackSvg`가 카드 번호·상징 SVG 폴백을 대신 보여 줍니다.
 - 로컬에서 `index.html`을 브라우저로 열어도 대부분 동작합니다.
+- 무료 Gemini Worker(`AI_PROXY_URL`) 규격
+  - `POST {AI_PROXY_URL}/reading`: `{ mode: "free"|"deep", topic, question, cards: [{ id, nameKo, nameEn, reversed, positionLabel }] }`
+  - 성공: `{ summary, insight, action, disclaimer }` (free) · `{ summary, insight, action, deepSections, disclaimer }` (deep)
+  - 실패: `{ error: "quota_exceeded"|"upstream_error"|..., fallback: true }` → 사이트는 로컬 엔진으로 자동 폴백
+  - API 키는 Cloudflare Secret(`GEMINI_API_KEY`)에만 보관합니다. 자세한 배포 방법은 `worker/README.md` 참고.
 - 프록시(`API_ENDPOINT`) 규격
   - 심층: `POST` 본문 = 스펙 Input JSON → 응답 = 스펙 Output JSON (또는 `{ "reading": {...} }`)
   - 꼬리질문: `POST` 본문 = 스펙 Input JSON + `first_reading` + `followup_question`, 헤더 `X-Tarotnote-Mode: followup`

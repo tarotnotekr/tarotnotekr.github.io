@@ -164,6 +164,73 @@ assert(AI.resolve().mode === 'ai' && AI.resolve().provider === 'openai' && AI.re
   assert(pr.source === 'ai' && calls[0].url === 'https://example.com/api/tarotnote', 'proxy call');
   assert(JSON.parse(calls[0].opts.body).question === sampleQ, 'proxy body is input json');
 
+  /* 10. 무료 Gemini Worker(AI_PROXY_URL): 빈 URL → 비활성, 성공 시 응답 매핑 */
+  global.TAROTNOTE_CONFIG.API_ENDPOINT = '';
+  global.TAROTNOTE_CONFIG.AI_PROXY_URL = '';
+  assert(AI.proxyEnabled() === false, 'proxy disabled when AI_PROXY_URL empty');
+  calls = [];
+  global.fetch = async (url, opts) => { calls.push({ url, opts }); throw new Error('should not call fetch'); };
+  const pf0 = await AI.requestFree(E.getCard('major-11'), '이직 고민', '일·진로');
+  assert(pf0.fallback === true && pf0.source === 'local' && calls.length === 0, 'requestFree without URL falls back without fetch');
+
+  global.TAROTNOTE_CONFIG.AI_PROXY_URL = 'https://tarotnote-ai-proxy.example.workers.dev/';
+  assert(AI.proxyEnabled() === true && AI.proxyEndpoint() === 'https://tarotnote-ai-proxy.example.workers.dev/reading', 'proxy endpoint from base URL');
+  const freeOut = {
+    summary: '급여와 이직 사이, 기다림의 값을 따져볼 때예요',
+    insight: '급여가 제때 나오지 않는 상황에서 기다리는 시간이 불안한 게 당연해요. 정의의 저울은 받을 것과 기다릴 것을 나누라고 말해요.',
+    action: '최근 3개월 급여 입금 내역과 계약서상 지급일을 정리해 보세요.',
+    disclaimer: '이 풀이는 참고용이며, 최종 선택은 본인 몫이에요.'
+  };
+  const deepOut = {
+    summary: '조건을 숫자로 확인한 뒤 선택 기준을 세워 보세요',
+    insight: '급여가 밀린 회사에 남을지 이직할지 사이에서 양쪽 조건을 같은 표에 놓고 비교하는 게 먼저예요.',
+    deepSections: [
+      { title: '상황 진단', body: '1번 카드의 저울은 받아야 할 것과 실제로 받은 것의 차이를 보여 줘요.' },
+      { title: '숨은 변수와 주의점', body: '2번 카드의 등불은 기록으로 사실을 남기라는 조언이에요.' },
+      { title: '흐름과 선택 기준', body: '3번 카드의 샘물은 작은 조건부터 확인하는 방향을 가리켜요.' },
+      { title: '현실 체크리스트', items: ['급여 지급일과 미지급 기간을 정리하기', '이직처 채용 일정을 확인하기', '생활비로 버틸 개월 수를 계산하기'] }
+    ],
+    action: '오늘 급여 이체 내역과 계약서상 지급일을 적어 보세요.',
+    disclaimer: '이 풀이는 참고용이며, 최종 선택과 책임은 본인에게 있어요.'
+  };
+  calls = [];
+  global.fetch = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    calls.push({ url, opts, body });
+    return { ok: true, status: 200, text: async () => JSON.stringify(body.mode === 'deep' ? deepOut : freeOut) };
+  };
+  const pf = await AI.requestFree(E.getCard('major-11'), '회사를 이직해야 할까요? 급여가 못나온다는데 기다려야하는지..', '일·진로');
+  assert(pf.source === 'ai' && pf.provider === 'worker' && pf.reading.summary === freeOut.summary, 'requestFree success');
+  assert(calls[0].url === 'https://tarotnote-ai-proxy.example.workers.dev/reading', 'requestFree url');
+  assert(calls[0].body.mode === 'free' && calls[0].body.cards.length === 1 && calls[0].body.cards[0].nameKo === '정의' && calls[0].body.cards[0].nameEn === 'Justice' && calls[0].body.cards[0].reversed === false && calls[0].body.cards[0].positionLabel === '오늘의 한 장', 'requestFree payload shape');
+  assert(calls[0].opts.headers['Content-Type'] === 'application/json', 'requestFree content-type');
+
+  const pickedDeep = ['major-11', 'major-09', 'major-17'].map(E.getCard);
+  const inputDeep = E.buildInput(sampleQ, '일·커리어', pickedDeep);
+  const pd = await AI.requestDeepViaProxy(inputDeep);
+  assert(pd.source === 'ai' && pd.provider === 'worker' && pd.reading.deepSections.length === 4 && pd.reading.deepSections[3].items.length === 3, 'requestDeepViaProxy success');
+  assert(calls[1].body.mode === 'deep' && calls[1].body.cards.length === 3, 'requestDeepViaProxy payload');
+  assert(calls[1].body.cards.map((c) => c.positionLabel).join('|') === '지금 반복되는 패턴|놓친 점|다음 행동', 'requestDeepViaProxy position labels');
+
+  /* 11. 429(쿼터 초과) → 폴백 플래그 */
+  global.fetch = async () => ({ ok: false, status: 429, text: async () => JSON.stringify({ error: 'quota_exceeded', fallback: true }) });
+  const pf429 = await AI.requestFree(E.getCard('major-11'), '질문', '일·진로');
+  assert(pf429.fallback === true && pf429.source === 'local' && pf429.fallbackReason === 'quota_exceeded', 'requestFree 429 fallback');
+  const pd429 = await AI.requestDeepViaProxy(inputDeep);
+  assert(pd429.fallback === true && pd429.source === 'local' && pd429.fallbackReason === 'quota_exceeded', 'requestDeepViaProxy 429 fallback');
+
+  /* 12. 형식이 어긋난 응답 → 폴백 */
+  global.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ summary: '짧음', insight: 'x', action: 'y' }) });
+  const pfBad = await AI.requestFree(E.getCard('major-11'), '질문', '일·진로');
+  assert(pfBad.fallback === true && pfBad.fallbackReason === 'invalid_response', 'requestFree invalid shape fallback');
+  const pdBad = await AI.requestDeepViaProxy(inputDeep);
+  assert(pdBad.fallback === true && pdBad.fallbackReason === 'invalid_response', 'requestDeepViaProxy invalid shape fallback');
+
+  /* 13. AI_PROXY_URL에 /reading까지 넣어도 중복되지 않음 */
+  global.TAROTNOTE_CONFIG.AI_PROXY_URL = 'https://tarotnote-ai-proxy.example.workers.dev/reading/';
+  assert(AI.proxyEndpoint() === 'https://tarotnote-ai-proxy.example.workers.dev/reading', 'proxy endpoint no duplicate /reading');
+  global.TAROTNOTE_CONFIG.AI_PROXY_URL = '';
+
   console.log(failures ? `FAILURES: ${failures}` : 'OK: all JS engine tests passed');
   process.exit(failures ? 1 : 0);
 })();

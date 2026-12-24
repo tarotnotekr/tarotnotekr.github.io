@@ -17,10 +17,15 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 | 경로 | 역할 |
 | --- | --- |
 | `index.html` | 단일 화면. 히어로 카드 부채꼴 비주얼(`.hero-fan` — `images/rws-01/02/17.jpg` 3장, `aria-hidden`), 골드 디바이더(`.hero-divider`), 가격 비교 문구(`.price-compare`), 오늘의 카드(`#daily-draw`·`#daily-result`), 질문 입력, 고민별 빠른 시작 칩 4개(`.quick-chip`), 주제 선택, 무료 1장 풀이, 3장 심층 풀이 게이트(패스 코드 입력 `#gate-code`·Gumroad 버튼 `.gumroad-link` 한 곳), 심층 전송 안내 1곳(`#deep-notice`), 내 타로 기록장(`#journal`), 공유받은 카드 배너(`#shared-banner`), 접이식 AI 연결 설정(`details#ai-settings`, 기본 닫힘), 토스트(`#toast`) |
-| `config.js` | 운영 설정. `GUMROAD_URL`, `API_ENDPOINT`, `PASS_PRICE`($2.99), `PASS_DAYS`(30), `PASS_CODES`(`TAROT30`). 이 파일만 고치면 배포본에 반영됨 |
-| `app.js` | 화면 동작. 빠른 시작 칩(`syncQuickChips`), 카드 선택, 풀이 표시, `localStorage` 30일 패스 해금·만료, 꼬리질문 1회 제한, AI 설정 저장, 카드 이미지 폴백 SVG, **오늘의 카드**(`dailyCardIdFor`), **기록장**(`addJournal`·`renderJournal`), **공유 PNG/링크**(`buildShareCanvas`·`sharePng`·`shareLink`) |
+| `config.js` | 운영 설정. `GUMROAD_URL`, `API_ENDPOINT`, `AI_PROXY_URL`(무료 Gemini Worker 스위치, 기본 빈 문자열), `PASS_PRICE`($2.99), `PASS_DAYS`(30), `PASS_CODES`(`TAROT30`). 이 파일만 고치면 배포본에 반영됨 |
+| `app.js` | 화면 동작. 빠른 시작 칩(`syncQuickChips`), 카드 선택, 풀이 표시, `localStorage` 30일 패스 해금·만료, 꼬리질문 1회 제한, AI 설정 저장, 카드 이미지 폴백 SVG, **오늘의 카드**(`dailyCardIdFor`), **기록장**(`addJournal`·`renderJournal`), **공유 PNG/링크**(`buildShareCanvas`·`sharePng`·`shareLink`), **무료 AI 로딩·폴백 배지**(`startFreeAi`·`aiFallbackBadge`) |
 | `engine.js` | 로컬 풀이 엔진. 22장 상징/관점/패턴/행동 데이터 조합, 프롬프트, JSON 스키마 검증, 금지 표현·개인정보 패턴 필터 |
-| `ai.js` | AI 연결(OpenAI / Anthropic Claude / 프록시). 20초 타임아웃, 스키마 검증 실패 시 1회 재생성, 실패 시 로컬 엔진으로 자동 대체 |
+| `ai.js` | AI 연결(OpenAI / Anthropic Claude / 프록시) + 무료 Gemini Worker 호출(`requestFree`·`requestDeepViaProxy`·`proxyEnabled`·`proxyEndpoint`). 20초 타임아웃(Worker 28초), 스키마 검증 실패 시 1회 재생성, 실패 시 로컬 엔진으로 자동 대체 |
+| `worker/index.js` | **무료 Gemini AI 중계 Cloudflare Worker**(ES 모듈). `POST /reading`, `GET /` 헬스체크, CORS(`https://tarotnotekr.github.io`·`http://localhost`·`http://127.0.0.1`), 입력 검증(질문 500자·mode·카드 수), IP 분당 제한(기본 6), 하루 상한(기본 400, 메모리 best-effort), 25초 타임아웃, Gemini `generateContent` 호출(`env.GEMINI_API_KEY` Secret), 무료/심층 시스템 프롬프트·응답 정규화. 실패 시 `{ error, fallback: true }` |
+| `worker/wrangler.toml` | Worker 이름 `tarotnote-ai-proxy`, `main = "index.js"`, `compatibility_date = "2026-12-01"`, `[vars]` `GEMINI_MODEL`(기본 `gemini-3.5-flash-lite`)·`DAILY_LIMIT`(400)·`RATE_LIMIT_PER_MIN`(6). API 키는 여기 적지 말고 Secret으로 |
+| `worker/README.md` | 초보자용 Worker 배포·키 설정·테스트 안내 |
+| `worker/test.mjs` | 가짜 fetch로 Worker 자체 점검 (`node worker/test.mjs`) |
+| `worker/package.json` | `"type": "module"` |
 | `styles.css` | 모바일 우선 스타일. **미드나잇 벨벳 & 앤티크 골드** 디자인 시스템(색 토큰 `--night-*`·`--gold-*`·`--ink-*`, 유리 패널, 골드 버튼/칩, 3D 카드 등장, 별빛 배경) |
 | `data/cards.js` | 메이저 아르카나 22장 데이터(상징·관점·패턴·행동·꼬리질문, `image: images/rws-XX.jpg`) |
 | `data/samples.js` | 스펙 샘플 조합 A/B/C와 꼬리질문 예시 |
@@ -46,7 +51,7 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
   - textarea `input` 이벤트에서 값이 칩 문구와 같을 때만 선택 상태 유지(직접 수정하면 해제). 무료 → 심층 전환 시 값·선택 상태가 그대로 이어진다.
   - CSS `.quick-grid`: 모바일 390px 2×2, 640px 이상 4열. 칩 문구·질문을 바꾸려면 `index.html`의 `data-text`만 수정하면 된다.
   - 기존 `.example-chip` '예시' 칩 줄은 이 4개 칩으로 대체됐다.
-- 정적 자원 캐시 쿼리스트링은 `?v=8` (리디자인 이후).
+- 정적 자원 캐시 쿼리스트링은 `?v=9` (무료 Gemini AI Worker 연동 이후; 리디자인 당시 `?v=8`).
 
 ### 전환·리텐션 업그레이드 (PR #2 · 브랜치 `feat/ux-retention-upgrade`)
 
@@ -81,6 +86,41 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 - 공유 링크로 진입하면 `initSharedBanner()`가 `#shared-banner`에 카드 이름·그림을 보여 준다.
 - 테스트용 훅: `window.TarotNoteApp = { dateKey, dailyCardIdFor, shareUrlFor, JOURNAL_KEY, DAILY_KEY }`.
 
+### 무료 Gemini AI Worker 연동 (`AI_PROXY_URL`, `?v=9`, `main` 직접 커밋)
+
+**결정**: 유료 결제 0원인 **Google Gemini API 무료 등급 + Cloudflare Worker 중계** 구조. 무료 1장·심층 3장 풀이가 사이트의 로컬 고정 문장 엔진 대신 실제 질문을 읽고 카드와 연결한 풀이를 만들게 한다.
+
+**공식 문서 확인 사실 (2026-12-24 기준, 출처는 아래)**
+- 무료 등급 가능 Flash 계열: `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`. 가격표 "Free Tier: Free of charge", "Used to improve our products: Yes".
+- Google은 공식 rate-limits 문서에서 텍스트 모델의 무료 RPM/RPD 표를 출력하지 않고 "Google AI Studio에서 내 프로젝트 한도 확인"·"한도는 보장되지 않음"이라고 안내. 2026-12 커뮤니티 실측: `gemini-3.5-flash-lite`·`gemini-3.1-flash-lite` = 15 RPM · 250K 입력 TPM · **500 RPD**, `gemini-3.8-flash`·`gemini-3.6-flash` = 5 RPM · 250K TPM · **20 RPD**. 한도는 프로젝트 단위, RPD는 태평양 자정 초기화.
+- 무료 등급(Unpaid Services) 약관: 제출 내용과 생성 응답이 Google 제품·ML 개선에 사용될 수 있고, 사람 검토자가 읽을 수 있음. "민감·기밀·개인정보를 제출하지 말 것." EU·영국·스위스에서 API 클라이언트 제공은 유료 등급만 허용.
+- 엔드포인트: `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`, 헤더 `x-goog-api-key`. 요청 `systemInstruction` + `contents` + `generationConfig`: `responseMimeType: "application/json"`, `responseJsonSchema`(표준 JSON Schema), `maxOutputTokens`(free 2048 / deep 4096), `thinkingConfig: { thinkingLevel: "LOW" }`. 응답은 `candidates[0].content.parts[].text`(JSON 문자열, `thought` part 제외).
+- 출처: https://ai.google.dev/gemini-api/docs/pricing · https://ai.google.dev/gemini-api/docs/rate-limits · https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash · https://ai.google.dev/gemini-api/docs/models/gemini-3.6-flash · https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite · https://ai.google.dev/gemini-api/docs/terms · https://ai.google.dev/gemini-api/docs/structured-output · https://ai.google.dev/gemini-api/docs/thinking · https://ai.google.dev/api/generate-content
+
+**모델 기본값**: `gemini-3.5-flash-lite`(무료 하루 500회, 품질·한도 균형). `worker/wrangler.toml`의 `GEMINI_MODEL` 또는 Cloudflare 변수로 `gemini-3.8-flash` 등 변경 가능(하루 20회로 줄어듦).
+
+**Worker 계약 (`worker/index.js`)**
+- `POST /reading` 요청: `{ mode: "free" | "deep", topic, question, cards: [{ id, nameKo, nameEn, reversed, positionLabel }] }`. free는 카드 1장, deep은 카드 3장, question은 필수·500자 이하.
+- 성공 응답: `{ summary, insight, action, disclaimer }` (free) / `{ summary, insight, action, deepSections: [3개 {title, body} + {title, items: [3]}], disclaimer }` (deep).
+- 실패 응답(사이트는 자동 로컬 폴백): `{ error: "quota_exceeded" | "upstream_error" | "invalid_request" | "forbidden_origin", fallback: true }` + HTTP 429/502/503/504/400/403.
+- CORS: `https://tarotnotekr.github.io`, `http://localhost(:port)`, `http://127.0.0.1(:port)`만 반영. Origin 없는 서버 호출(curl)은 통과.
+- API 키는 `env.GEMINI_API_KEY`(Cloudflare Secret)에서만 읽음. 코드·저장소·config.js에 절대 하드코딩 금지.
+- 무료 등급 한도 보호: IP당 분당 6회(`RATE_LIMIT_PER_MIN`), 하루 400회(`DAILY_LIMIT`, 모듈 메모리 기준 best-effort), 업스트림 타임아웃 25초. Google 429는 `quota_exceeded`, 5xx·형식 오류는 `upstream_error`로 매핑.
+- 시스템 프롬프트(`FREE_SYSTEM_PROMPT`·`DEEP_SYSTEM_PROMPT`): 사용자의 구체적 고민·핵심 갈등을 첫 문장부터 짚고 카드(정/역방향·상징·자리)와 연결, 상투적·추상적 조언 금지, 무료 1장(핵심 통찰 + 지금 해볼 일 1가지), 심층 3장(상황 진단 / 숨은 변수와 주의점 / 흐름과 선택 기준 / 현실 체크리스트 3가지 + 지금 해볼 일), 법적·재무·의료 단정·강요 금지·임금체불 등은 현실 확인 절차(근로계약서·급여명세서·고용노동부 1350 등)와 함께 최종 선택은 본인 몫, 자해·위기 시 상담 번호 안내, 없는 정보·개인정보 지어내기 금지, 한국어 해요체.
+
+**프런트엔드 (`config.js`·`ai.js`·`app.js`·`index.html`·`styles.css`)**
+- `config.js`의 `AI_PROXY_URL: ""` 스위치: 비어 있으면 기존 로컬 엔진·개인 AI 설정 그대로(네트워크 호출 0, 라이브 깨짐 0). Worker 기본 주소(예: `https://tarotnote-ai-proxy.<서브도메인>.workers.dev`)를 넣으면 `ai.js`가 자동으로 뒤에 `/reading`을 붙여 호출(`AI_PROXY_URL`에 `/reading`까지 넣어도 중복되지 않음).
+- 무료 1장: 질문이 비어 있지 않고 `AI_PROXY_URL`이 켜져 있으면 Worker 호출. 로딩 `카드를 읽으며 사연을 살펴보는 중이에요...`(`.ai-loading`), 성공 시 `summary`(헤드라인)·`insight`(핵심 통찰)·`action`(지금 해볼 일)·`disclaimer` 렌더링. 질문이 비면 기존처럼 로컬 1장.
+- 심층 3장: `runDeep`이 Worker 호출. 로딩 문구 동일(`#deep-status`). 성공 시 `summary`(헤드라인)·`insight`(핵심 통찰)·`deepSections`(번호 섹션, `items`는 `ol.action-steps`)·`action`(지금 해볼 일)·`disclaimer` 렌더링. 꼬리질문 칩은 로컬 엔진의 `suggested_followups` 3개로 채우고, 꼬리질문 답변도 로컬 엔진(`E.localFollowup`)으로 답함(현재 한계, 다음 단계에서 Worker에 followup 모드 추가 가능).
+- 실패·한도 초과 폴백: Worker가 429/5xx/형식 오류/타임아웃이면 기존 로컬 엔진 결과로 자동 전환하고 `.ai-fallback-badge`로 `오늘 AI 풀이량이 잠시 마감되어 기본 풀이를 보여드려요.` 배지 표시(`role="status"`). 무료 폴백의 안내 문구는 "기본 풀이는 이 기기 안에서 만들었어요."로 바뀜(서버로 안 보냈다는 거짓 문구 금지).
+- 개인정보 안내 한 줄: 질문 입력창(`#q-free`·`#q-deep`) 바로 아래 `.privacy-tip` — `실명·전화번호·계좌번호 같은 개인정보는 빼고 고민만 적어 주세요.`
+- 무료 티어 학습 유의 문구: `AI_PROXY_URL`이 설정된 경우에만 `[data-ai-proxy-note]`(무료 `.privacy-proxy-note` · 심층 `.ai-training-note`)를 표시하고, `.privacy-note`를 `이름·생년월일 없이 무료 1장 · 무료 AI(Gemini)가 고민을 읽어요`로, `[data-privacy-more-free]`와 심층 `[data-notice-dynamic]` 문구도 전송·Google 제품 개선 사용 안내로 바꿈(`updateProxyCopy`·`updateNoticeDynamic`).
+- 상태/소스 표기: `provider: 'worker'` → `AI.providerLabel('worker')` = `Gemini (무료 체험)`, 메타 `풀이 방식: AI 풀이 · Gemini (무료 체험)`.
+- 캐시 버스터 `?v=9` (index.html의 css·script 전부). 미드나잇 벨벳 & 앤티크 골드 디자인은 변경 없음(추가 클래스만).
+- 사용자용 3분 설정 가이드: `downloads/TAROTNOTE_FREE_AI_SETUP.md` (작업 공간 downloads 폴더, 저장소 아님).
+
+**테스트**: `node worker/test.mjs`(가짜 fetch), `node tools/test_engine.js`(프록시 빈 URL·성공·429·형식 오류), `node tools/test_dom.js`(빈 URL 기본 동작 유지, Worker mock 성공 로딩·요청 형식·결과 렌더링, 429 폴백 배지·로컬 결과).
+
 ### 미드나잇 벨벳 & 앤티크 골드 리디자인 (`main` 직접 커밋)
 
 - 콘셉트: **"돈 내고 쓰고 싶은 고급 타로 라운지 — 미드나잇 벨벳 & 앤티크 골드"**.
@@ -99,8 +139,10 @@ python3 tools/validate.py
 node tools/test_engine.js
 node tools/test_dom.js            # jsdom이 NODE_PATH에 있을 때
 JSDOM_MODULE=/workspace/.node_tmp/node_modules/jsdom/lib/api.js node tools/test_dom.js  # ESM import는 NODE_PATH 미적용
+node worker/test.mjs              # Worker 단위 점검 (가짜 fetch)
+node --check app.js && node --check ai.js && node --check config.js && node --check worker/index.js
 ```
-`tools/test_dom.js`는 위 기능(중복 제거, 기록장 저장·메모·삭제·전체 지우기, 질문 저장 opt-in 기본 해제/체크 시 저장, 빠른 시작 칩 덮어쓰기 방지, 오늘의 카드 고정·새로고침 복원, 공유 링크 복사, AI 설정 기본 닫힘, `?cards=` 공유 배너)을 검증한다.
+`tools/test_dom.js`는 위 기능(중복 제거, 기록장 저장·메모·삭제·전체 지우기, 질문 저장 opt-in 기본 해제/체크 시 저장, 빠른 시작 칩 덮어쓰기 방지, 오늘의 카드 고정·새로고침 복원, 공유 링크 복사, AI 설정 기본 닫힘, `?cards=` 공유 배너, 개인정보 한 줄 안내, `AI_PROXY_URL` 빈 값 기본 동작·Worker mock 성공·429 폴백)을 검증한다.
 
 ---
 
@@ -116,7 +158,12 @@ JSDOM_MODULE=/workspace/.node_tmp/node_modules/jsdom/lib/api.js node tools/test_
   - 해금 상태는 브라우저 `localStorage`에 만료 시각과 함께 저장됨.
   - 영수증/안내 문구에 `TAROT30`을 안내하고 있음.
 
-### Claude API 프록시 연결
+### 무료 Gemini Worker 프록시 연결 (현재 1순위)
+
+- `config.js`의 `AI_PROXY_URL`이 비어 있지 않으면 무료 1장·심층 3장은 `POST {AI_PROXY_URL}/reading`으로 Worker를 호출한다(개인 AI 설정·`API_ENDPOINT`보다 우선). 응답 형식·에러 코드·Worker 배포는 위 "무료 Gemini AI Worker 연동" 절 참고.
+- `AI_PROXY_URL`이 비어 있으면 기존 `API_ENDPOINT` → 개인 AI 설정 → 로컬 엔진 순서가 그대로 동작한다.
+
+### Claude API 프록시 연결 (기존, `API_ENDPOINT`)
 
 - `config.js`의 `API_ENDPOINT`에 프록시 주소를 넣으면 사이트가 그곳으로 요청함(비워 두면 사용자가 브라우저에 입력한 OpenAI/Anthropic 키로 직접 호출하거나 로컬 엔진 사용).
 - 프록시 규격
@@ -170,6 +217,8 @@ JSDOM_MODULE=/workspace/.node_tmp/node_modules/jsdom/lib/api.js node tools/test_
 - [x] **전환·리텐션 업그레이드**: 첫 화면 다이어트/중복 제거, 내 타로 기록장, 오늘의 카드 고정, 결과 PNG 저장·링크 복사, `CODEX_HANDOFF.md` 갱신 — PR #2 (`feat/ux-retention-upgrade`)
 - [x] **기록장 프라이버시·버튼 수정**: 고민 문장 저장 opt-in(기본 해제 체크박스), 빠른 시작 칩 덮어쓰기 방지(빈 입력칸에만 채움 + 안내), 캐시 버스터 `?v=7` — `main` 직접 커밋
 - [x] **미드나잇 벨벳 & 앤티크 골드 리디자인**: `styles.css` 전면 리뉴얼, 히어로 카드 부채꼴, 글래스 패널·골드 디자인 시스템, 공유 PNG 리디자인, 캐시 버스터 `?v=8` — `main` 직접 커밋
+- [x] **무료 Gemini AI Worker 코드 구축**: `worker/`(Cloudflare Worker + wrangler.toml + README + test), `config.js` `AI_PROXY_URL` 스위치, `ai.js` Worker 호출, `app.js` 로딩·AI 결과 렌더링·429 폴백 배지, 개인정보 한 줄 안내·무료 등급 학습 유의 문구, 캐시 버스터 `?v=9` — `main` 직접 커밋. **실제 Gemini 키 연결 전까지 `AI_PROXY_URL`은 빈 문자열이라 라이브는 기존 로컬 엔진·디자인 그대로 동작**
+- [ ] **무료 AI 실제 연결**: Worker 배포 후 나온 주소를 `config.js` `AI_PROXY_URL`에 넣고 재배포 → 실제 질문("회사를 이직해야 할까요? 급여가 못나온다는데 기다려야하는지..")으로 무료 1장·심층 3장 품질 및 429 폴백 확인. (다음 단계 후보: Worker `followup` 모드 추가, 무료 등급 EU/UK/CH 제한 고지)
 - [ ] **공격적 홍보 확장**: 숏츠 4탄 이후 정기 발행(연애·직장·선택장애 등 고민 유형 시리즈), 설명란 첫 줄에 새 주소 고정, 프로필/커뮤니티 게시물/고정 댓글로 `https://tarotnotekr.github.io/` 유입, X·인스타·블로그 등 외부 채널로 확산
 - [ ] **유튜브 채널 인증**: 외부 링크 클릭 활성화(1회성 검증) + 댓글 고정용 고급 기능 인증, 2·3탄 공개(12/21 19:00, 12/22 19:00) 후 설명란·링크 표시 정상 확인 및 고정 댓글 게시
 - [ ] **Claude API 연동**: Anthropic Console 결제/조직 세팅 → 프록시(`API_ENDPOINT`) 구축으로 API 키 숨김 → 샘플 A/B/C와 실제 질문으로 심층 풀이 품질 점검, 20초 타임아웃·폴백 동작 확인

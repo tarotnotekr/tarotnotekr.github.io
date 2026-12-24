@@ -6,6 +6,7 @@
 
   var STORAGE_KEY = 'tarotnote_ai_v1';
   var TIMEOUT_MS = 20000;
+  var PROXY_TIMEOUT_MS = 28000;
 
   function config() { return global.TAROTNOTE_CONFIG || {}; }
   function engine() { return global.TarotEngine; }
@@ -67,7 +68,160 @@
     if (provider === 'openai') return 'OpenAI';
     if (provider === 'anthropic') return 'Anthropic Claude';
     if (provider === 'proxy') return '프록시 서버';
+    if (provider === 'worker') return 'Gemini (무료 체험)';
     return '기기 내 풀이';
+  }
+
+  /* ── 무료 Gemini Worker 연결 (config.js의 AI_PROXY_URL) ──
+     비어 있으면 아무 것도 바뀌지 않고 기존 로컬 엔진·개인 AI 설정이 그대로 동작합니다. */
+  function proxyEndpoint() {
+    var raw = config().AI_PROXY_URL;
+    if (typeof raw !== 'string') return '';
+    var base = raw.trim();
+    if (!base) return '';
+    if (/\/reading\/?$/i.test(base)) return base.replace(/\/+$/, '');
+    return base.replace(/\/+$/, '') + '/reading';
+  }
+
+  function proxyEnabled() { return !!proxyEndpoint(); }
+
+  function fetchRawWithTimeout(url, options, ms) {
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, ms || PROXY_TIMEOUT_MS);
+    var opts = Object.assign({}, options, { signal: controller.signal });
+    return fetch(url, opts).then(function (res) {
+      return res.text().then(function (body) {
+        clearTimeout(timer);
+        return { ok: !!res.ok, status: res.status, text: body };
+      });
+    }, function (err) {
+      clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  function trimText(v, max) { return typeof v === 'string' ? v.trim().slice(0, max || 1200) : ''; }
+
+  function sanitizeFreeReading(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    var summary = trimText(obj.summary, 200);
+    var insight = trimText(obj.insight, 2000);
+    var action = trimText(obj.action, 500);
+    var disclaimer = trimText(obj.disclaimer, 240) || '이 풀이는 참고용이며, 최종 선택은 본인 몫이에요.';
+    if (summary.length < 2 || insight.length < 20 || action.length < 5) return null;
+    return { summary: summary, insight: insight, action: action, disclaimer: disclaimer };
+  }
+
+  function sanitizeDeepReading(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    var summary = trimText(obj.summary, 200);
+    var insight = trimText(obj.insight, 2000);
+    var action = trimText(obj.action, 500);
+    var disclaimer = trimText(obj.disclaimer, 240) || '이 풀이는 참고용이며, 최종 선택과 책임은 본인에게 있어요.';
+    if (summary.length < 2 || insight.length < 20 || action.length < 5) return null;
+    if (!Array.isArray(obj.deepSections) || obj.deepSections.length < 3) return null;
+    var sections = [];
+    var checklist = null;
+    obj.deepSections.forEach(function (s) {
+      if (!s || typeof s !== 'object') return;
+      var title = trimText(s.title, 60);
+      var body = trimText(s.body, 1500);
+      var items = Array.isArray(s.items) ? s.items.map(function (x) { return trimText(x, 240); }).filter(Boolean) : [];
+      if (items.length >= 2) {
+        if (!checklist) checklist = { title: title || '현실 체크리스트', items: items.slice(0, 3) };
+      } else if (body) {
+        sections.push({ title: title, body: body });
+      }
+    });
+    if (sections.length < 3 || !checklist || checklist.items.length < 3) return null;
+    var titles = ['상황 진단', '숨은 변수와 주의점', '흐름과 선택 기준'];
+    var out = sections.slice(0, 3).map(function (s, i) { return { title: s.title || titles[i], body: s.body }; });
+    out.push({ title: checklist.title || '현실 체크리스트', items: checklist.items.slice(0, 3) });
+    return { summary: summary, insight: insight, action: action, deepSections: out, disclaimer: disclaimer };
+  }
+
+  function postReadingProxy(payload) {
+    var url = proxyEndpoint();
+    if (!url) return Promise.reject(new Error('AI_PROXY_URL이 비어 있어요.'));
+    return fetchRawWithTimeout(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }, PROXY_TIMEOUT_MS).then(function (res) {
+      var obj = null;
+      try { obj = JSON.parse(res.text); } catch (e) {}
+      if (!res.ok || !obj || obj.fallback === true || obj.error) {
+        var code = (obj && obj.error) || ('http_' + res.status);
+        var err = new Error(code);
+        err.code = code;
+        err.fallback = true;
+        throw err;
+      }
+      return obj;
+    });
+  }
+
+  function proxyErrorResult(err) {
+    return {
+      reading: null, source: 'local', provider: 'local', fallback: true,
+      fallbackReason: String((err && (err.code || err.message)) || err || 'upstream_error').slice(0, 120)
+    };
+  }
+
+  function requestFree(card, question, topic) {
+    var payload = {
+      mode: 'free',
+      topic: topic || '',
+      question: String(question || '').trim().slice(0, 500),
+      cards: [{
+        id: card.id,
+        nameKo: card.name_ko,
+        nameEn: card.name_en,
+        reversed: false,
+        positionLabel: '오늘의 한 장'
+      }]
+    };
+    return postReadingProxy(payload).then(function (obj) {
+      var reading = sanitizeFreeReading(obj);
+      if (!reading) {
+        var err = new Error('invalid_response');
+        err.code = 'invalid_response';
+        throw err;
+      }
+      return { reading: reading, source: 'ai', provider: 'worker', fallback: false };
+    }).catch(function (err) {
+      return proxyErrorResult(err);
+    });
+  }
+
+  function requestDeepViaProxy(input) {
+    var E = engine();
+    var payload = {
+      mode: 'deep',
+      topic: input.topic || '',
+      question: String(input.question || '').trim().slice(0, 500),
+      cards: input.cards.map(function (c, i) {
+        var d = E.getCard(c.id);
+        return {
+          id: c.id,
+          nameKo: d ? d.name_ko : (c.name_ko || ''),
+          nameEn: d ? d.name_en : '',
+          reversed: c.orientation === 'reversed',
+          positionLabel: E.SLOT_LABELS[E.SLOTS[i]] || ''
+        };
+      })
+    };
+    return postReadingProxy(payload).then(function (obj) {
+      var reading = sanitizeDeepReading(obj);
+      if (!reading) {
+        var err = new Error('invalid_response');
+        err.code = 'invalid_response';
+        throw err;
+      }
+      return { reading: reading, source: 'ai', provider: 'worker', fallback: false };
+    }).catch(function (err) {
+      return proxyErrorResult(err);
+    });
   }
 
   function fetchWithTimeout(url, options, ms) {
@@ -294,6 +448,12 @@
     providerLabel: providerLabel,
     defaultModel: defaultModel,
     extractJson: extractJson,
+    proxyEndpoint: proxyEndpoint,
+    proxyEnabled: proxyEnabled,
+    sanitizeFreeReading: sanitizeFreeReading,
+    sanitizeDeepReading: sanitizeDeepReading,
+    requestFree: requestFree,
+    requestDeepViaProxy: requestDeepViaProxy,
     requestDeep: requestDeep,
     requestFollowup: requestFollowup
   };

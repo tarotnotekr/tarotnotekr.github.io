@@ -1,0 +1,23 @@
+# 타로노트 무료 Gemini AI 중계 Worker 설정
+# Cloudflare Workers 무료 플랜(Workers Free)에서 그대로 동작합니다.
+name = "tarotnote-ai-proxy"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+# 무료 등급에서 하루 한도가 가장 큰 Flash-Lite 모델을 기본으로 씁니다.
+# (Google AI Studio 무료 등급 실측: 3.5 Flash-Lite 15 RPM / 500 RPD, 3.8 Flash 5 RPM / 20 RPD)
+# 더 높은 품질을 원하면 "gemini-3.8-flash" 로 바꿀 수 있지만 무료 하루 한도가 크게 줄어듭니다.
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+# 이 Worker 인스턴스가 하루에 보낼 최대 요청 수(무료 한도 보호용, best-effort).
+# 무료 등급 실측 한도(500 RPD)보다 여유 있게 둡니다. 0이면 상한 없음.
+DAILY_LIMIT = "400"
+
+# 같은 IP에서 1분에 보낼 수 있는 요청 수
+RATE_LIMIT_PER_MIN = "6"
+
+# ⚠️ GEMINI_API_KEY 는 절대 여기에 적지 마세요.
+# Cloudflare 대시보드(Settings → Variables and Secrets → Secret) 또는
+# `npx wrangler secret put GEMINI_API_KEY` 로만 넣습니다.

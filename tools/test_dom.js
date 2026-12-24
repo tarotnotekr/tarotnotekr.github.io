@@ -145,6 +145,16 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   /* 0-c) 오늘의 카드: 날짜 시드 기반 하루 1장 고정 */
   const appApi = window.TarotNoteApp;
   assert(!!appApi && typeof appApi.dailyCardIdFor === 'function', 'app API exposed');
+
+  /* 0-a-2) 개인정보 한 줄 안내 · AI_PROXY_URL 미설정(빈 URL) 기본 동작 */
+  const privacyTips = document.querySelectorAll('.privacy-tip');
+  assert(privacyTips.length === 2, 'privacy tip line in both free and deep');
+  assert([...privacyTips].every((t) => t.textContent.trim() === '실명·전화번호·계좌번호 같은 개인정보는 빼고 고민만 적어 주세요.'), 'privacy tip wording');
+  assert($('q-free').nextElementSibling === privacyTips[0] && $('q-deep').nextElementSibling === privacyTips[1], 'privacy tip right under question inputs');
+  const proxyNotes = document.querySelectorAll('[data-ai-proxy-note]');
+  assert(proxyNotes.length === 2 && [...proxyNotes].every((n) => n.hidden === true), 'ai proxy notes hidden when AI_PROXY_URL empty');
+  assert(document.querySelector('.privacy-note').textContent.includes('고민은 내 기기에서만 처리'), 'privacy note local wording when proxy empty');
+  assert(appApi.aiProxyEnabled() === false, 'ai proxy disabled when AI_PROXY_URL empty');
   const todayKey = appApi.dateKey();
   const expectedDaily = appApi.dailyCardIdFor(todayKey);
   assert(expectedDaily === appApi.dailyCardIdFor(todayKey), 'daily seed deterministic');
@@ -459,6 +469,179 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   d2.getElementById('shared-dismiss').dispatchEvent(new w2.Event('click', { bubbles: true }));
   assert(d2.getElementById('shared-banner').hidden, 'shared banner can be dismissed');
   dom2.window.close();
+
+  /* 12) 무료 Gemini Worker(AI_PROXY_URL) 연동: mock 성공 · 429 폴백 */
+  const PROXY_URL = 'https://tarotnote-ai-proxy.example.workers.dev';
+  const FREE_LOADING_TEXT = '카드를 읽으며 사연을 살펴보는 중이에요...';
+  const FALLBACK_BADGE_TEXT = '오늘 AI 풀이량이 잠시 마감되어 기본 풀이를 보여드려요.';
+  const freeAiResp = {
+    summary: '급여와 이직 사이, 기다림의 값을 먼저 따져볼 때예요',
+    insight: '급여가 제때 나오지 않는 상황에서 기다리는 시간이 불안한 게 당연해요. 정의의 저울은 받아야 할 것과 기다릴 수 있는 것을 나눠 보라고 말해요.',
+    action: '최근 3개월 급여 입금 내역과 근로계약서상 지급일을 한 장에 정리해 보세요.',
+    disclaimer: '이 풀이는 참고용이며, 최종 선택은 본인 몫이에요.'
+  };
+  const deepAiResp = {
+    summary: '기다림의 끝을 정하기 전에 조건을 숫자로 확인해 보세요',
+    insight: '급여가 밀린 회사에 남을지 이직할지 사이에서, 지금은 양쪽 조건을 같은 표에 놓고 비교하는 게 먼저예요.',
+    deepSections: [
+      { title: '상황 진단', body: '1번 카드의 저울은 지금 회사에서 받아야 할 것과 실제로 받은 것의 차이를 보여 줘요.' },
+      { title: '숨은 변수와 주의점', body: '2번 카드의 등불은 혼자 불안을 키우기보다 기록으로 사실을 남기라는 조언이에요.' },
+      { title: '흐름과 선택 기준', body: '3번 카드의 샘물은 작은 조건부터 확인해 선택의 기준을 세우는 방향을 가리켜요.' },
+      { title: '현실 체크리스트', items: ['급여 지급일과 미지급 기간을 급여명세서·이체 내역으로 정리하기', '이직처의 채용 일정과 조건을 확인하기', '생활비로 버틸 수 있는 개월 수를 계산하기'] }
+    ],
+    action: '오늘 급여 이체 내역과 계약서상 지급일을 나란히 적어 보세요.',
+    disclaimer: '이 풀이는 참고용이며, 최종 선택과 책임은 본인에게 있어요.'
+  };
+
+  async function bootProxyDom(proxyUrl, fetchImpl) {
+    const pdom = new JSDOM(html, { url: 'https://tarotnotekr.github.io/', runScripts: 'outside-only', pretendToBeVisual: true });
+    const pw = pdom.window;
+    const pd = pw.document;
+    pw.fetch = fetchImpl;
+    pw.addEventListener('error', (e) => errors.push('proxy: ' + String(e.error || e.message)));
+    pw.console.error = (...a) => errors.push('proxy: ' + a.join(' '));
+    for (const file of scripts) {
+      let code = fs.readFileSync(path.join(ROOT, file), 'utf8');
+      if (file === 'config.js') {
+        code += '\nwindow.TAROTNOTE_CONFIG.AI_PROXY_URL = ' + JSON.stringify(proxyUrl) + ';';
+      }
+      pw.eval(code + '\n//# sourceURL=proxy-' + file);
+    }
+    if (pd.readyState === 'loading') {
+      await new Promise((res) => pd.addEventListener('DOMContentLoaded', res));
+    }
+    await sleep(30);
+    return { dom: pdom, w: pw, d: pd };
+  }
+
+  /* 12-a) Worker mock 성공: 로딩 → AI 결과 표시, 요청 형식 확인 */
+  {
+    const calls = [];
+    const fetchMock = (url, opts) => new Promise((resolve) => {
+      let body = null;
+      try { body = JSON.parse(opts.body); } catch (e) {}
+      calls.push({ url, opts, body, resolve });
+    });
+    const { dom: pdom, w: pw, d: pd } = await bootProxyDom(PROXY_URL, fetchMock);
+    const p$ = (id) => pd.getElementById(id);
+    const pclick = (elm) => elm.dispatchEvent(new pw.Event('click', { bubbles: true }));
+
+    assert(pw.TarotNoteApp.aiProxyEnabled() === true, 'proxy enabled with AI_PROXY_URL');
+    assert(pw.TarotAI.proxyEndpoint() === PROXY_URL + '/reading', 'proxy endpoint appends /reading');
+    assert(!pd.querySelector('[data-ai-proxy-note]').hidden, 'ai proxy training note visible');
+    assert(pd.querySelector('[data-ai-proxy-note]').textContent.includes('Google 제품'), 'ai proxy note mentions google product improvement');
+    assert(pd.querySelector('.privacy-note').textContent.includes('무료 AI(Gemini)'), 'privacy note switches to AI wording');
+    assert(pd.querySelector('[data-privacy-more-free]').textContent.includes('Cloudflare Worker'), 'privacy detail switches to transfer wording');
+    assert(pd.querySelector('[data-notice-dynamic]').textContent.includes('무료 AI(Gemini)'), 'deep notice dynamic text mentions free AI');
+
+    const pq = pd.getElementById('q-free');
+    pq.value = '회사를 이직해야 할까요? 급여가 못나온다는데 기다려야하는지..';
+    pq.dispatchEvent(new pw.Event('input', { bubbles: true }));
+    pclick(pd.getElementById('deck-free').children[3]);
+    await sleep(10);
+    assert(p$('result-free').textContent.includes(FREE_LOADING_TEXT), 'free loading text shown');
+    assert(calls.length === 1 && calls[0].url === PROXY_URL + '/reading' && calls[0].opts.method === 'POST', 'free proxy call url/method');
+    assert(calls[0].body.mode === 'free' && calls[0].body.question.includes('급여가 못나온다는데'), 'free proxy body question');
+    assert(calls[0].body.cards.length === 1 && !!calls[0].body.cards[0].id && !!calls[0].body.cards[0].nameKo && calls[0].body.cards[0].reversed === false && calls[0].body.cards[0].positionLabel === '오늘의 한 장', 'free proxy body card shape');
+
+    calls[0].resolve({ ok: true, status: 200, text: async () => JSON.stringify(freeAiResp) });
+    await sleep(30);
+    const fres = p$('result-free');
+    assert(fres.textContent.includes(freeAiResp.summary), 'free AI summary shown');
+    assert(fres.textContent.includes('핵심 통찰') && fres.textContent.includes(freeAiResp.insight), 'free AI insight shown');
+    assert(fres.textContent.includes('지금 해볼 일') && fres.textContent.includes(freeAiResp.action), 'free AI action shown');
+    assert(fres.textContent.includes('Google 제품·머신러닝 개선'), 'free AI training note in result');
+    assert(fres.textContent.includes('AI 풀이 · Gemini'), 'free AI source meta');
+    assert(!fres.querySelector('.ai-fallback-badge'), 'free AI no fallback badge');
+    const pj = JSON.parse(pw.localStorage.getItem('tarotnote_journal_v1') || '[]');
+    assert(pj.length === 1 && pj[0].summary === freeAiResp.summary, 'free AI summary saved to journal');
+
+    pclick(p$('tab-deep'));
+    p$('gate-code').value = 'TAROT30';
+    pclick(p$('gate-redeem'));
+    await sleep(10);
+    const deepAiQ = '급여가 밀린 회사에 계속 있어야 할까요? 이직 준비를 해야 할까요?';
+    p$('q-deep').value = deepAiQ;
+    p$('q-deep').dispatchEvent(new pw.Event('input', { bubbles: true }));
+    const pdeck = p$('deck-deep');
+    pclick(pdeck.children[0]);
+    pclick(pdeck.children[1]);
+    pclick(pdeck.children[2]);
+    await sleep(10);
+    pclick(p$('deep-run'));
+    await sleep(10);
+    assert(p$('deep-status').textContent.includes(FREE_LOADING_TEXT), 'deep loading text shown');
+    assert(calls.length === 2 && calls[1].body.mode === 'deep' && calls[1].body.question === deepAiQ, 'deep proxy called with mode/question');
+    assert(calls[1].body.cards.length === 3, 'deep body has 3 cards');
+    assert(calls[1].body.cards.every((c) => !!c.id && !!c.nameKo && typeof c.reversed === 'boolean' && !!c.positionLabel), 'deep card shape');
+    assert(calls[1].body.cards.map((c) => c.positionLabel).join('|') === '지금 반복되는 패턴|놓친 점|다음 행동', 'deep card position labels');
+
+    calls[1].resolve({ ok: true, status: 200, text: async () => JSON.stringify(deepAiResp) });
+    await sleep(30);
+    const prd = p$('result-deep');
+    assert(prd.textContent.includes(deepAiResp.summary), 'deep AI summary shown');
+    assert(prd.textContent.includes('핵심 통찰') && prd.textContent.includes(deepAiResp.insight), 'deep AI insight shown');
+    assert(prd.textContent.includes('상황 진단') && prd.textContent.includes(deepAiResp.deepSections[0].body), 'deep AI situation section');
+    assert(prd.textContent.includes('숨은 변수와 주의점') && prd.textContent.includes(deepAiResp.deepSections[1].body), 'deep AI hidden variable section');
+    assert(prd.textContent.includes('흐름과 선택 기준') && prd.textContent.includes(deepAiResp.deepSections[2].body), 'deep AI flow section');
+    assert(prd.textContent.includes('현실 체크리스트') && prd.querySelectorAll('.action-steps li').length === 3, 'deep AI checklist 3 items');
+    assert(prd.textContent.includes(deepAiResp.action), 'deep AI action shown');
+    assert(prd.textContent.includes('AI 풀이 · Gemini'), 'deep AI source meta');
+    assert(!prd.querySelector('.ai-fallback-badge'), 'deep AI no fallback badge');
+    assert(prd.querySelectorAll('.followup-chip').length === 3, 'deep AI followup chips filled from local engine');
+    const fchip2 = prd.querySelector('.followup-chip');
+    pclick(fchip2);
+    await sleep(400);
+    assert(!!p$('followup-result'), 'deep AI followup answered locally');
+    pdom.window.close();
+  }
+
+  /* 12-b) Worker 429(한도 초과) → 로컬 폴백 + 안내 배지 */
+  {
+    const calls = [];
+    const fetch429 = async (url, opts) => {
+      let body = null;
+      try { body = JSON.parse(opts.body); } catch (e) {}
+      calls.push({ url, opts, body });
+      return { ok: false, status: 429, text: async () => JSON.stringify({ error: 'quota_exceeded', fallback: true }) };
+    };
+    const { dom: fdom, w: fw, d: fd } = await bootProxyDom(PROXY_URL, fetch429);
+    const f$ = (id) => fd.getElementById(id);
+    const fclick = (elm) => elm.dispatchEvent(new fw.Event('click', { bubbles: true }));
+
+    f$('q-free').value = '이직 고민이에요';
+    f$('q-free').dispatchEvent(new fw.Event('input', { bubbles: true }));
+    fclick(fd.getElementById('deck-free').children[2]);
+    await sleep(40);
+    const fres = f$('result-free');
+    assert(fres.textContent.includes('오늘의 관점') && fres.textContent.includes('오늘 해볼 일'), 'free falls back to local reading on 429');
+    const fbadge = fres.querySelector('.ai-fallback-badge');
+    assert(!!fbadge && fbadge.textContent === FALLBACK_BADGE_TEXT, 'free fallback badge text');
+    assert(fres.textContent.includes('기본 풀이는 이 기기 안에서 만들었어요.'), 'free fallback local note');
+    assert(!fres.textContent.includes('서버로 보내지 않았어요'), 'free fallback does not claim local-only');
+    const fj = JSON.parse(fw.localStorage.getItem('tarotnote_journal_v1') || '[]');
+    assert(fj.length === 1 && fj[0].type === 'one', 'free fallback journal saved');
+
+    fclick(f$('tab-deep'));
+    f$('gate-code').value = 'TAROT30';
+    fclick(f$('gate-redeem'));
+    await sleep(10);
+    f$('q-deep').value = '심층 이직 고민이에요';
+    f$('q-deep').dispatchEvent(new fw.Event('input', { bubbles: true }));
+    const fdeck = f$('deck-deep');
+    fclick(fdeck.children[0]);
+    fclick(fdeck.children[1]);
+    fclick(fdeck.children[2]);
+    await sleep(10);
+    fclick(f$('deep-run'));
+    await sleep(40);
+    const frd = f$('result-deep');
+    assert(frd.textContent.includes('지금 반복되는 패턴') && frd.textContent.includes('기기 내 풀이'), 'deep falls back to local reading on 429');
+    const fdbadge = frd.querySelector('.ai-fallback-badge');
+    assert(!!fdbadge && fdbadge.textContent === FALLBACK_BADGE_TEXT, 'deep fallback badge text');
+    assert(calls.length === 2 && calls[0].body.mode === 'free' && calls[1].body.mode === 'deep', 'both proxy requests reached worker mock');
+    fdom.window.close();
+  }
 
   if (errors.length) { failures += errors.length; console.log('PAGE ERRORS:', errors.slice(0, 5)); }
   console.log(failures ? `FAILURES: ${failures}` : 'OK: all DOM flow tests passed');

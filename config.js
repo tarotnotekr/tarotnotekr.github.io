@@ -9,6 +9,12 @@ window.TAROTNOTE_CONFIG = {
   // 꼬리질문은 요청 본문에 followup_question·first_reading이 함께 옵니다(헤더 X-Tarotnote-Mode: followup).
   API_ENDPOINT: "",
 
+  // 무료 Gemini AI 중계 Worker 주소(선택). Cloudflare Worker(worker/ 폴더)를 배포한 뒤
+  // 그 기본 주소만 여기에 넣으면 무료 1장·심층 3장 풀이가 즉시 AI로 바뀝니다.
+  // 예: "https://tarotnote-ai-proxy.<본인-서브도메인>.workers.dev"
+  // 비워 두면 지금처럼 기기 안 로컬 엔진으로 안전하게 동작합니다(사이트가 깨지지 않음).
+  AI_PROXY_URL: "",
+
   // 30일 심층 패스 가격 표기
   PASS_PRICE: "$2.99",
   PASS_DAYS: 30,

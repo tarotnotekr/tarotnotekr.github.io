@@ -1,0 +1,7 @@
+{
+  "name": "tarotnote-ai-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "타로노트 무료 Gemini AI 중계 Cloudflare Worker"
+}

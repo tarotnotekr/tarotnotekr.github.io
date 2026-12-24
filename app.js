@@ -307,7 +307,7 @@
       scope: 'free', badge: '무료 · 카드 한 장', date: formatDotDate(Date.now()),
       title: card.name_ko, subtitle: card.name_en,
       cards: [{ id: card.id, name_ko: card.name_ko, name_en: card.name_en, image: card.image }],
-      lines: [firstSentence(res.view, 72), res.act],
+      lines: [firstSentence(res.view, 72), '오늘 해볼 일 · ' + res.act],
       linkCards: [card.id]
     };
     cardWrap.appendChild(shareBox('free'));
@@ -907,10 +907,10 @@
     wrap.appendChild(el('p', 'daily-note', res.view));
     wrap.appendChild(el('p', 'daily-note', '오늘 해볼 일 · ' + res.act));
     state.share.daily = {
-      scope: 'daily', badge: '오늘의 카드 · ' + state.daily.date, date: formatDotDate(Date.now()),
+      scope: 'daily', badge: '오늘의 카드', date: formatDotDate(Date.now()),
       title: card.name_ko, subtitle: card.name_en,
       cards: [{ id: card.id, name_ko: card.name_ko, name_en: card.name_en, image: card.image }],
-      lines: [firstSentence(res.view, 72), res.act],
+      lines: [firstSentence(res.view, 72), '오늘 해볼 일 · ' + res.act],
       linkCards: [card.id]
     };
     wrap.appendChild(shareBox('daily'));
@@ -1269,12 +1269,12 @@
     // 카드 그리기
     var cards = payload.cards || [];
     var n = Math.min(cards.length, 3);
-    var cw = n <= 1 ? 372 : 264;
+    var cw = n <= 1 ? 320 : 262;
     var ch = Math.round(cw * 602 / 350);
     var gap = n <= 1 ? 0 : 36;
     var totalW = n * cw + (n - 1) * gap;
     var startX = Math.round((W - totalW) / 2);
-    var cardY = n <= 1 ? 250 : 262;
+    var cardY = n <= 1 ? 236 : 248;
 
     for (var i = 0; i < n; i++) {
       var c = cards[i];
@@ -1321,41 +1321,43 @@
     }
 
     var afterCards = cardY + ch + 8;
-    var y0 = afterCards + 58;
+    var isMulti = n > 1;
+    var y0 = afterCards + (isMulti ? 46 : 52);
 
     // 제목
-    var isMulti = n > 1;
     var title = String(payload.title || '');
     ctx.fillStyle = '#2b241c';
-    var titleSize = isMulti ? 46 : 64;
+    var titleSize = isMulti ? 42 : 60;
     ctx.font = '700 ' + titleSize + 'px ' + serif;
     var tLines = wrapLines(ctx, title, W - 180, isMulti ? 2 : 1);
     var ty = y0;
     tLines.forEach(function (line) {
       ctx.fillText(line, W / 2, ty);
-      ty += titleSize + 16;
+      ty += titleSize + 14;
     });
 
     // 부제 (카드 이름들 / 영문명)
     if (payload.subtitle) {
       ctx.fillStyle = '#8c7f6d';
-      ctx.font = isMulti ? '500 26px ' + sans : '400 28px ' + serif;
+      ctx.font = isMulti ? '500 25px ' + sans : '400 27px ' + serif;
       var subLines = wrapLines(ctx, payload.subtitle, W - 200, 1);
-      ctx.fillText(subLines[0] || '', W / 2, ty + 2);
-      ty += 46;
+      ctx.fillText(subLines[0] || '', W / 2, ty + 4);
+      ty += isMulti ? 40 : 44;
     }
 
-    // 핵심 문구 2줄
+    // 핵심 문구 2줄 (둘째 줄까지 들어가도록 여유 있게 배치)
     var lines = (payload.lines || []).slice(0, 2);
-    var ly = ty + 48;
+    var lineSize = isMulti ? 28 : 30;
+    var lineH = isMulti ? 42 : 46;
+    var ly = ty + (isMulti ? 34 : 40);
     ctx.fillStyle = '#5f5345';
-    ctx.font = '500 31px ' + sans;
+    ctx.font = '500 ' + lineSize + 'px ' + sans;
     for (var li = 0; li < lines.length; li++) {
-      var lw = wrapLines(ctx, lines[li], W - 200, 2);
+      var lw = wrapLines(ctx, lines[li], W - 190, 2);
       for (var lj = 0; lj < lw.length; lj++) {
-        if (ly > 1228) break;
+        if (ly > 1206) break;
         ctx.fillText(lw[lj], W / 2, ly);
-        ly += 48;
+        ly += lineH;
       }
       ly += 8;
     }

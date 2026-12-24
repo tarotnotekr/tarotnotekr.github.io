@@ -156,6 +156,17 @@
     return fig;
   }
 
+  /* ── 고민별 빠른 시작 칩 ── */
+  function syncQuickChips(target) {
+    if (!target || !target.id) return;
+    var chips = document.querySelectorAll('.quick-chip[data-target="' + target.id + '"]');
+    for (var i = 0; i < chips.length; i++) {
+      var active = target.value === (chips[i].getAttribute('data-text') || '');
+      chips[i].classList.toggle('is-selected', active);
+      chips[i].setAttribute('aria-pressed', String(active));
+    }
+  }
+
   /* ── 주제 칩 ── */
   function renderTopics(which) {
     var box = $(which === 'free' ? 'topics-free' : 'topics-deep');
@@ -632,6 +643,7 @@
       if (!$('q-deep').value.trim() && $('q-free').value.trim()) {
         $('q-deep').value = $('q-free').value;
       }
+      syncQuickChips($('q-deep'));
       renderDeepAccess();
     }
   }
@@ -769,16 +781,24 @@
     $('tab-free').addEventListener('click', function () { setMode('free'); });
     $('tab-deep').addEventListener('click', function () { setMode('deep'); });
 
-    // 예시 질문 칩
-    var chips = document.querySelectorAll('.example-chip');
+    // 고민별 빠른 시작 칩: 질문을 채우고 선택 상태를 표시한 뒤 입력창으로 포커스를 옮긴다.
+    var chips = document.querySelectorAll('.quick-chip');
     for (var i = 0; i < chips.length; i++) {
       chips[i].addEventListener('click', function () {
         var target = $(this.getAttribute('data-target'));
         if (!target) return;
         target.value = this.getAttribute('data-text') || '';
+        syncQuickChips(target);
         target.focus();
+        try { target.setSelectionRange(target.value.length, target.value.length); } catch (e) {}
       });
     }
+    ['q-free', 'q-deep'].forEach(function (id) {
+      var ta = $(id);
+      if (ta) ta.addEventListener('input', function () { syncQuickChips(ta); });
+    });
+    syncQuickChips($('q-free'));
+    syncQuickChips($('q-deep'));
 
     $('free-reset').addEventListener('click', resetFree);
 

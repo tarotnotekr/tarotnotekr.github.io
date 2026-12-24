@@ -44,7 +44,11 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
 
   const scripts = ['config.js', 'data/samples.js', 'data/cards.js', 'engine.js', 'ai.js', 'app.js'];
   for (const file of scripts) {
-    window.eval(fs.readFileSync(path.join(ROOT, file), 'utf8') + '\n//# sourceURL=' + file);
+    let code = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    // 기본 DOM 점검은 AI_PROXY_URL을 비운 '로컬 모드'를 검증합니다(설정이 켜져 있어도 동일하게 확인).
+    // AI_PROXY_URL이 채워진 'AI 연결 모드'는 아래 12) 섹션의 mock 테스트가 담당합니다.
+    if (file === 'config.js') code += '\nwindow.TAROTNOTE_CONFIG.AI_PROXY_URL = "";';
+    window.eval(code + '\n//# sourceURL=' + file);
   }
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

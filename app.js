@@ -1885,7 +1885,7 @@
       if (sw) {
         var swMode = sw.getAttribute('data-switch');
         setMode(swMode);
-        if (swMode === 'deep') scrollToEl($('flow-deep'));
+        if (swMode === 'deep') scrollToEl(document.querySelector('.mode-tabs') || $('flow-deep'));
         return;
       }
       var chip = t.closest('[data-followup]');

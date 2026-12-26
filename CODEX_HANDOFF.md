@@ -127,7 +127,7 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 
 - **히어로 가격 배지 제거**: `.price-compare`(`전화 타로 10분 12,000원… $2.99`) 삭제, `.hero-free-note` 한 줄만 남김.
 - **무료 탭 고정**: `init()`에서 `setMode('free')` 호출. 기본 탭 `무료 · 카드 한 장`.
-- **무료 결과 하단 전환**: `renderFreeResult()`의 마지막 버튼이 `더 깊게 보기 (카드 3장)`(`.btn.primary.deep-cta`, `[data-switch="deep"]`). 클릭 시 `setMode('deep')` 후 `flow-deep`으로 스크롤.
+- **무료 결과 하단 전환**: `renderFreeResult()`의 마지막 버튼이 `더 깊게 보기 (카드 3장)`(`.btn.primary.deep-cta`, `[data-switch="deep"]`). 클릭 시 `setMode('deep')` 후 `.mode-tabs`(탭 바)로 스크롤.
 - **게이트 단순화(`#deep-gate .gate-card`)**: 키커 + h3 + `.gate-list` 3줄 + 큰 CTA 하나(`a.gumroad-link.gate-cta` — `$2.99로 30일 열기`, `.price`는 `PASS_PRICE` 자동 반영)만. 이용권 코드 입력(`#gate-code`·`#gate-redeem`·`#gate-status`)은 `details.gate-code`(`summary` = `이미 이용권이 있어요`)로 기본 접힘. 미이용 시 `gate-status`/`deep-pass-note`는 빈 문자열.
 - **모바일 가로 넘침 수정**: `html, body { overflow-x: hidden; overflow-x: clip; }` — 히어로 글로우(`.hero::before`·`.hero-fan::before`)가 390px 뷰포트에서 `documentElement.scrollWidth` 449px를 만들던 문제 해결(390px 확인).
 - **테스트**: `tools/test_dom.js` 0-b 섹션 갱신(가격 배지 없음·무료 탭 기본·게이트 CTA 1개·코드 details 접힘·결과 버튼 문구).

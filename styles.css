@@ -52,10 +52,15 @@ html {
   -webkit-text-size-adjust: 100%;
   background: var(--night-0);
   scrollbar-color: rgba(216, 181, 108, 0.32) #0b0a14;
+  /* 히어로 장식(글로우·카드 부채꼴)이 화면 밖으로 넘쳐 가로 스크롤이 생기지 않게 */
+  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
+  overflow-x: hidden;
+  overflow-x: clip;
   min-height: 100vh;
   color: var(--ink-body);
   font-family: var(--sans);
@@ -291,35 +296,26 @@ body::after {
   word-break: keep-all;
 }
 
-.price-compare {
-  display: inline-block;
-  margin: 16px auto 0;
-  max-width: 100%;
-  padding: 9px 18px;
-  background: linear-gradient(180deg, rgba(216, 181, 108, 0.18), rgba(216, 181, 108, 0.05));
-  border: 1px solid rgba(216, 181, 108, 0.5);
+/* 첫 화면에는 가격 대신 조용한 무료 안내 한 줄만 */
+.hero-free-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 14px auto 0;
+  padding: 5px 14px;
+  border: 1px solid rgba(216, 181, 108, 0.2);
   border-radius: 999px;
-  box-shadow: inset 0 1px 0 rgba(255, 245, 218, 0.18), 0 10px 26px rgba(3, 2, 12, 0.45), 0 0 22px rgba(216, 181, 108, 0.12);
-  color: #e9dfc8;
-  font-size: 13px;
-  line-height: 1.6;
-  letter-spacing: 0.01em;
+  background: rgba(216, 181, 108, 0.05);
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
   word-break: keep-all;
 }
-.price-compare .price {
-  font-family: var(--serif);
-  font-size: 17px;
-  font-weight: 700;
-  margin-left: 3px;
-  color: var(--gold-bright);
-  white-space: nowrap;
-  text-shadow: 0 0 14px rgba(240, 217, 159, 0.45);
-}
-.price-compare-sub {
-  margin-left: 3px;
-  color: var(--ink-faint);
-  font-size: 11.5px;
-  white-space: nowrap;
+.hero-free-orn {
+  font-size: 9px;
+  color: var(--gold);
+  letter-spacing: 0;
 }
 
 /* ── Layout ── */
@@ -1245,11 +1241,24 @@ input[type="checkbox"] { accent-color: var(--gold); }
   padding: 22px 18px;
   box-shadow: 0 22px 50px rgba(3, 2, 12, 0.5), inset 0 1px 0 rgba(240, 217, 159, 0.16), 0 0 34px rgba(216, 181, 108, 0.1);
 }
-.gate-card h3 { margin: 0 0 12px; font-family: var(--serif); font-size: 22px; line-height: 1.4; color: var(--ink); }
+.gate-card h3 { margin: 0 0 12px; font-family: var(--serif); font-size: 22px; line-height: 1.4; color: var(--ink); word-break: keep-all; }
 .price { font-family: var(--serif); color: var(--gold-bright); font-weight: 700; }
-.gate-list { margin: 0 0 14px; padding-left: 19px; }
+.gate-list { margin: 0 0 18px; padding-left: 19px; }
 .gate-list li { font-size: 14px; color: #d3cce0; margin-bottom: 6px; line-height: 1.65; word-break: keep-all; }
 .gate-list li::marker { color: var(--gold); }
+/* 결제는 큰 버튼 하나만 */
+.gate-cta { display: flex; width: 100%; padding: 15px 20px; font-size: 16px; }
+.gate-cta .price { color: inherit; font-family: inherit; font-size: 1.05em; font-weight: 800; }
+.gate-code { margin-top: 14px; }
+.gate-code summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--ink-faint);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.gate-code summary:hover { color: var(--gold-bright); }
+.gate-code .fine { margin-top: 8px; }
 .code-row { display: flex; gap: 8px; margin: 10px 0 6px; }
 .code-row input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 0.04em; }
 .code-row .btn { flex: none; }
@@ -1379,6 +1388,8 @@ input[type="checkbox"] { accent-color: var(--gold); }
 }
 .btn.small { font-size: 13px; padding: 8px 14px; }
 .btn:disabled { opacity: 0.42; cursor: not-allowed; box-shadow: none; }
+/* 무료 풀이 결과 아래 ‘더 깊게 보기’ 전환 버튼 */
+.deep-cta { display: flex; width: 100%; margin-top: 14px; padding: 14px 20px; font-size: 15.5px; }
 
 .run-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 4px; }
 
@@ -1521,7 +1532,7 @@ input[type="checkbox"] { accent-color: var(--gold); }
   .daily-row .btn { align-self: flex-start; }
   .journal-head { flex-direction: column; gap: 6px; }
   .share-row .btn { flex: 1 1 100%; }
-  .price-compare { padding: 8px 14px; font-size: 12.5px; }
+  .hero-free-note { padding: 5px 12px; font-size: 12px; }
 }
 @media (max-width: 360px) {
   .brand { letter-spacing: 0.16em; }

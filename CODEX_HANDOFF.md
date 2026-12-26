@@ -16,7 +16,7 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 
 | 경로 | 역할 |
 | --- | --- |
-| `index.html` | 단일 화면. 히어로 카드 부채꼴 비주얼(`.hero-fan` — `images/rws-01/02/17.jpg` 3장, `aria-hidden`), 골드 디바이더(`.hero-divider`), 가격 비교 문구(`.price-compare`), 오늘의 카드(`#daily-draw`·`#daily-result`), 질문 입력, 고민별 빠른 시작 칩 4개(`.quick-chip`), 주제 선택, 무료 1장 풀이, 3장 심층 풀이 게이트(패스 코드 입력 `#gate-code`·Gumroad 버튼 `.gumroad-link` 한 곳), 심층 전송 안내 1곳(`#deep-notice`), 내 타로 기록장(`#journal`), 공유받은 카드 배너(`#shared-banner`), 접이식 AI 연결 설정(`details#ai-settings`, 기본 닫힘), 토스트(`#toast`) |
+| `index.html` | 단일 화면. 히어로 카드 부채꼴 비주얼(`.hero-fan` — `images/rws-01/02/17.jpg` 3장, `aria-hidden`), 골드 디바이더(`.hero-divider`), 무료 우선 안내 한 줄(`.hero-free-note` — `?v=11`에서 가격 비교 배지 삭제), 오늘의 카드(`#daily-draw`·`#daily-result`), 질문 입력, 고민별 빠른 시작 칩 4개(`.quick-chip`), 주제 선택, 무료 1장 풀이, 3장 심층 풀이 게이트(패스 코드 입력 `#gate-code`·Gumroad 버튼 `.gumroad-link` 한 곳), 심층 전송 안내 1곳(`#deep-notice`), 내 타로 기록장(`#journal`), 공유받은 카드 배너(`#shared-banner`), 접이식 AI 연결 설정(`details#ai-settings`, 기본 닫힘), 토스트(`#toast`) |
 | `config.js` | 운영 설정. `GUMROAD_URL`, `API_ENDPOINT`, `AI_PROXY_URL`(무료 Gemini Worker 스위치, 기본 빈 문자열), `PASS_PRICE`($2.99), `PASS_DAYS`(30), `PASS_CODES`(`TAROT30`). 이 파일만 고치면 배포본에 반영됨 |
 | `app.js` | 화면 동작. 빠른 시작 칩(`syncQuickChips`), 카드 선택, 풀이 표시, `localStorage` 30일 패스 해금·만료, 꼬리질문 1회 제한, AI 설정 저장, 카드 이미지 폴백 SVG, **오늘의 카드**(`dailyCardIdFor`), **기록장**(`addJournal`·`renderJournal`), **공유 PNG/링크**(`buildShareCanvas`·`sharePng`·`shareLink`), **무료 AI 로딩·폴백 배지**(`startFreeAi`·`aiFallbackBadge`) |
 | `engine.js` | 로컬 풀이 엔진. 22장 상징/관점/패턴/행동 데이터 조합, 프롬프트, JSON 스키마 검증, 금지 표현·개인정보 패턴 필터 |
@@ -45,7 +45,7 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 
 - 브랜치 `feat/conversion-copy-and-topic-chips` → `main` 머지 커밋 `e8ce403`.
 
-- **가격 비교 문구**: 히어로의 `.price-compare` — `전화 타로 10분 12,000원, 여기선 한 달 내내 $2.99(약 4,000원대)`. 경쟁사 브랜드명은 쓰지 않는다. `$2.99`는 `.price` 클래스라 `config.js`의 `PASS_PRICE`가 자동 반영되며, 가격을 바꾸면 `(약 4,000원대)` 환산 문구는 수동으로 맞춰야 한다.
+- ~~**가격 비교 문구**~~: 히어로의 `.price-compare`는 `?v=11`(2026-12-26)에서 제거 → 첫 화면에는 `.hero-free-note`(`무료 1장 · 가입 없이 바로 보기`)만 남는다.
 - **고민별 빠른 시작 칩 4개**: 무료(`q-free`)·심층(`q-deep`) 질문 입력창 아래에 각각 4개(`연애·재회`, `이직·직장`, `금전`, `펫타로`). `button.quick-chip[data-target][data-key][data-text]` 구조.
   - 클릭: **대상 textarea가 비어 있을 때만** 값을 `data-text`로 채움 → `syncQuickChips()`가 `aria-pressed`·`.is-selected` 갱신 → textarea로 포커스 이동(커서 끝). 이미 적은 글이 있으면 덮어쓰지 않고 `.quick-hint`에 "이미 적으신 고민이 있어 그대로 두었어요. 바꾸려면 지운 뒤 눌러 주세요." 안내만 표시(입력하면 안내 숨김).
   - textarea `input` 이벤트에서 값이 칩 문구와 같을 때만 선택 상태 유지(직접 수정하면 해제). 무료 → 심층 전환 시 값·선택 상태가 그대로 이어진다.
@@ -122,6 +122,15 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 - 사용자용 3분 설정 가이드: `downloads/TAROTNOTE_FREE_AI_SETUP.md` (작업 공간 downloads 폴더, 저장소 아님).
 
 **테스트**: `node worker/test.mjs`(가짜 fetch), `node tools/test_engine.js`(프록시 빈 URL·성공·429·형식 오류), `node tools/test_dom.js`(빈 URL 기본 동작 유지, Worker mock 성공 로딩·요청 형식·결과 렌더링, 429 폴백 배지·로컬 결과).
+
+### 첫 화면 무료 우선·결제 단순화 (`?v=11`, 2026-12-26, `main` 직접 커밋)
+
+- **히어로 가격 배지 제거**: `.price-compare`(`전화 타로 10분 12,000원… $2.99`) 삭제, `.hero-free-note` 한 줄만 남김.
+- **무료 탭 고정**: `init()`에서 `setMode('free')` 호출. 기본 탭 `무료 · 카드 한 장`.
+- **무료 결과 하단 전환**: `renderFreeResult()`의 마지막 버튼이 `더 깊게 보기 (카드 3장)`(`.btn.primary.deep-cta`, `[data-switch="deep"]`). 클릭 시 `setMode('deep')` 후 `flow-deep`으로 스크롤.
+- **게이트 단순화(`#deep-gate .gate-card`)**: 키커 + h3 + `.gate-list` 3줄 + 큰 CTA 하나(`a.gumroad-link.gate-cta` — `$2.99로 30일 열기`, `.price`는 `PASS_PRICE` 자동 반영)만. 이용권 코드 입력(`#gate-code`·`#gate-redeem`·`#gate-status`)은 `details.gate-code`(`summary` = `이미 이용권이 있어요`)로 기본 접힘. 미이용 시 `gate-status`/`deep-pass-note`는 빈 문자열.
+- **모바일 가로 넘침 수정**: `html, body { overflow-x: hidden; overflow-x: clip; }` — 히어로 글로우(`.hero::before`·`.hero-fan::before`)가 390px 뷰포트에서 `documentElement.scrollWidth` 449px를 만들던 문제 해결(390px 확인).
+- **테스트**: `tools/test_dom.js` 0-b 섹션 갱신(가격 배지 없음·무료 탭 기본·게이트 CTA 1개·코드 details 접힘·결과 버튼 문구).
 
 ### 미드나잇 벨벳 & 앤티크 골드 리디자인 (`main` 직접 커밋)
 

@@ -98,9 +98,20 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(!visible($('shared-banner')), 'shared banner hidden without ?cards');
   assert(!!$('daily-draw'), 'daily card button present');
 
-  /* 0-b) 가격 비교 문구 · 고민별 빠른 시작 칩 */
-  assert(bodyText.includes('전화 타로 10분 12,000원'), 'price compare copy in hero');
-  assert(document.querySelector('.price-compare .price').textContent === '$2.99', 'price compare uses config price');
+  /* 0-b) 첫 화면 무료 우선 · 고민별 빠른 시작 칩 */
+  assert(!document.querySelector('.price-compare'), 'hero price compare badge removed');
+  assert(!bodyText.includes('전화 타로'), 'no price compare copy on first screen');
+  assert(document.querySelector('.hero-free-note').textContent.includes('무료 1장 · 가입 없이 바로 보기'), 'hero free-first note');
+  assert($('tab-free').classList.contains('is-active') && $('tab-free').getAttribute('aria-selected') === 'true' && !$('tab-deep').classList.contains('is-active'), 'free tab active by default');
+  assert($('flow-free').hidden === false && $('flow-deep').hidden === true, 'free flow shown by default');
+  // 심층 게이트는 제목 + 3줄 + 버튼 하나, 코드 입력은 접힌 상태
+  assert(document.querySelector('.gate-cta').textContent.trim() === '$2.99로 30일 열기', 'single gate CTA with price');
+  const gateCode = document.querySelector('details.gate-code');
+  assert(!!gateCode && gateCode.open === false, 'pass code input folded by default');
+  assert(gateCode.contains($('gate-code')), 'pass code input lives inside folded details');
+  assert(document.querySelectorAll('#deep-gate .gate-card > .btn').length === 1 && document.querySelectorAll('#deep-gate .gate-card > .btn.gumroad-link').length === 1, 'gate shows a single button/link');
+  assert(document.querySelectorAll('#deep-gate .gate-code .btn').length === 1, 'code redeem button folded inside details');
+  assert(!bodyText.includes('Gumroad에서 결제하기'), 'verbose gate label removed');
   const freeQuick = document.querySelectorAll('.quick-chip[data-target="q-free"]');
   const deepQuick = document.querySelectorAll('.quick-chip[data-target="q-deep"]');
   assert(freeQuick.length === 4, 'free quick start 4 chips');
@@ -275,6 +286,8 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   /* 2) 무료 → 심층 전환: 안내 문구·게이트 */
   const toDeep = $('result-free').querySelector('[data-switch="deep"]');
   assert(!!toDeep, 'deep switch button present');
+  assert(toDeep.textContent === '더 깊게 보기 (카드 3장)', 'deep switch label');
+  assert($('result-free').lastElementChild === toDeep || $('result-free').querySelector('.reading-card').lastElementChild === toDeep, 'deep switch is the last element of free result');
   click(toDeep);
   await sleep(10);
   assert(visible($('flow-deep')) && !visible($('flow-free')), 'deep flow active');

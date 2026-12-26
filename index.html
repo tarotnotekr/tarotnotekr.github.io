@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Serif+KR:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
   <a class="skip-link" href="#reading">본문으로 건너뛰기</a>
@@ -32,7 +32,7 @@
     <h1>카드 한 장, <span class="h1-gold">생각 한 줄.</span></h1>
     <div class="hero-divider" aria-hidden="true"><span class="hd-line"></span><span class="hd-orn">✦</span><span class="hd-line"></span></div>
     <p class="lead">답을 미리 정해주는 대신, 지금 내 마음을 다른 각도에서 볼 수 있게.<br>마음에 걸리는 일을 먼저 적고, 카드를 골라보세요.</p>
-    <p class="price-compare">전화 타로 10분 12,000원, 여기선 한 달 내내 <span class="price">$2.99</span><span class="price-compare-sub">(약 4,000원대)</span></p>
+    <p class="hero-free-note"><span class="hero-free-orn" aria-hidden="true">✦</span>무료 1장 · 가입 없이 바로 보기</p>
   </header>
 
   <main id="reading">
@@ -114,22 +114,23 @@
         <div id="deep-gate" hidden>
           <div class="gate-card">
             <p class="kicker">30일 심층 패스</p>
-            <h3><span class="price">$2.99</span>로 30일 동안 열려요</h3>
+            <h3>30일 동안, 카드 세 장으로 깊게 보기</h3>
             <ul class="gate-list">
               <li>카드 세 장으로 보는 심층 풀이: 지금 반복되는 패턴, 놓친 점, 다음 행동</li>
               <li>같은 카드로 이어서 꼬리질문 1회</li>
               <li>무료 카드 한 장 풀이는 계속 무료</li>
             </ul>
-            <a class="btn primary gumroad-link" href="https://acadora.gumroad.com/l/tarotnote-30day-pass" target="_blank" rel="noopener">Gumroad에서 결제하기</a>
-            <p class="fine">결제 후 받은 이용권 코드를 아래에 입력하면 바로 열려요.</p>
-            <div class="code-row">
-              <label class="sr-only" for="gate-code">이용권 코드</label>
-              <input id="gate-code" type="text" inputmode="text" autocomplete="off" placeholder="이용권 코드">
-              <button type="button" class="btn outline" id="gate-redeem">코드 적용</button>
-            </div>
-            <p class="status-line" id="gate-status" aria-live="polite"></p>
-            <p class="fine">무료 1장은 이 기기에서만 처리돼요. 심층 풀이를 누를 때만 고민과 카드 3장이 서버로 전송되고, 이름·생년월일은 보내지 않아요.</p>
-            <button type="button" class="btn ghost small" data-switch="free">무료 풀이로 돌아가기</button>
+            <a class="btn primary gumroad-link gate-cta" href="https://acadora.gumroad.com/l/tarotnote-30day-pass" target="_blank" rel="noopener"><span class="price">$2.99</span>로 30일 열기</a>
+            <details class="gate-code">
+              <summary>이미 이용권이 있어요</summary>
+              <p class="fine">결제 후 받은 이용권 코드를 넣으면 바로 열려요.</p>
+              <div class="code-row">
+                <label class="sr-only" for="gate-code">이용권 코드</label>
+                <input id="gate-code" type="text" inputmode="text" autocomplete="off" placeholder="이용권 코드">
+                <button type="button" class="btn outline" id="gate-redeem">코드 적용</button>
+              </div>
+              <p class="status-line" id="gate-status" aria-live="polite"></p>
+            </details>
           </div>
         </div>
 
@@ -262,11 +263,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="config.js?v=10"></script>
-  <script src="data/samples.js?v=10"></script>
-  <script src="data/cards.js?v=10"></script>
-  <script src="engine.js?v=10"></script>
-  <script src="ai.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="config.js?v=11"></script>
+  <script src="data/samples.js?v=11"></script>
+  <script src="data/cards.js?v=11"></script>
+  <script src="engine.js?v=11"></script>
+  <script src="ai.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

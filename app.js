@@ -443,10 +443,9 @@
     }
     cardWrap.appendChild(shareBox('free'));
 
-    var deepBtn = el('button', 'btn outline', '카드 세 장으로 더 깊이 보기 →');
+    var deepBtn = el('button', 'btn primary deep-cta', '더 깊게 보기 (카드 3장)');
     deepBtn.type = 'button';
     deepBtn.setAttribute('data-switch', 'deep');
-    deepBtn.style.marginTop = '12px';
     cardWrap.appendChild(deepBtn);
 
     out.appendChild(cardWrap);
@@ -971,7 +970,7 @@
       text = '심층 패스 이용 중이에요 · ' + formatDate(state.pass.expiresAt) + '까지 (D-' + daysLeft() + ')';
       cls = 'is-ok';
     } else {
-      text = '아직 심층 패스가 열려 있지 않아요. 이용권 코드가 있다면 위에 입력해 주세요.';
+      text = '';
       cls = '';
     }
     ['gate-status', 'deep-pass-note'].forEach(function (id) {
@@ -1883,7 +1882,12 @@
       var t = e.target;
       if (!t || !t.closest) return;
       var sw = t.closest('[data-switch]');
-      if (sw) { setMode(sw.getAttribute('data-switch')); return; }
+      if (sw) {
+        var swMode = sw.getAttribute('data-switch');
+        setMode(swMode);
+        if (swMode === 'deep') scrollToEl($('flow-deep'));
+        return;
+      }
       var chip = t.closest('[data-followup]');
       if (chip) { submitFollowup(chip.getAttribute('data-followup')); return; }
       if (t.closest('#followup-submit')) { submitFollowup(); return; }
@@ -1974,6 +1978,7 @@
     renderDeepSlots();
     renderDeepAccess();
     renderPassStatus();
+    setMode('free');
     renderJournal();
     if (state.daily) renderDaily();
     initSharedBanner();

@@ -313,6 +313,8 @@
   function recordFree() {
     var card = state.free.card;
     if (!card) return;
+    // Only after the actual result has rendered: no question or card sent.
+    if (window.TarotMetrics) window.TarotMetrics.completeFree();
     var question = $('q-free').value.trim();
     var res = state.free.aiReading ? null : E.localFree(card, question, state.free.topic);
     var summary = state.free.aiReading ? state.free.aiReading.summary : res.act;
@@ -1986,6 +1988,7 @@
     updateNoticeDynamic();
     initAISettings();
     bindEvents();
+    if (window.TarotMetrics) window.TarotMetrics.init();
     window.TarotNoteApp = {
       dateKey: dateKey,
       dailyCardIdFor: dailyCardIdFor,

@@ -9,6 +9,9 @@ window.TAROTNOTE_CONFIG = {
   // 꼬리질문은 요청 본문에 followup_question·first_reading이 함께 옵니다(헤더 X-Tarotnote-Mode: followup).
   API_ENDPOINT: "",
 
+  // 익명 방문·무료 풀이 완료 횟수 전용. 질문이나 카드 데이터를 전송하지 않습니다.
+  METRICS_ENDPOINT: "https://tarotnote-metrics.tarotnotekr.workers.dev",
+
   // 무료 Gemini AI 중계 Worker 주소(선택). Cloudflare Worker(worker/ 폴더)를 배포한 뒤
   // 그 기본 주소만 여기에 넣으면 무료 1장·심층 3장 풀이가 즉시 AI로 바뀝니다.
   // 예: "https://tarotnote-ai-proxy.<본인-서브도메인>.workers.dev"

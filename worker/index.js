@@ -216,43 +216,27 @@ function parseJsonLoose(text) {
 
 /* ── 요청 검증 ── */
 
+// Privacy contract v13: stale/raw clients are rejected before any Gemini request.
+const PRIVACY_PROMPT = '선택한 카드와 주제에 관한 일반적인 참고 풀이를 제공해 주세요.';
+const PRIVACY_TOPICS = new Set(['오늘','일·진로','관계','선택','일·커리어','가족','돈·재정','마음·건강','공부·성장','선택·결정','기타']);
+const PRIVACY_CARDS = [["major-00","바보","The Fool"],["major-01","마법사","The Magician"],["major-02","여사제","The High Priestess"],["major-03","황후","The Empress"],["major-04","황제","The Emperor"],["major-05","교황","The Hierophant"],["major-06","연인","The Lovers"],["major-07","전차","The Chariot"],["major-08","힘","Strength"],["major-09","은둔자","The Hermit"],["major-10","운명의 수레바퀴","Wheel of Fortune"],["major-11","정의","Justice"],["major-12","매달린 사람","The Hanged Man"],["major-13","죽음","Death"],["major-14","절제","Temperance"],["major-15","악마","The Devil"],["major-16","탑","The Tower"],["major-17","별","The Star"],["major-18","달","The Moon"],["major-19","태양","The Sun"],["major-20","심판","Judgement"],["major-21","세계","The World"]];
 function validateReadingInput(body) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return { ok: false, message: '요청 본문이 JSON 객체가 아니에요.' };
+  const bad=()=>({ok:false,message:'허용된 카드·주제 전용 요청만 처리합니다.'});
+  if(!body || Array.isArray(body) || typeof body!=='object' ||
+     Object.keys(body).sort().join(',')!=='cards,consent_version,mode,question,topic' ||
+     body.consent_version!=='card-topic-v1' || body.question!==PRIVACY_PROMPT || !PRIVACY_TOPICS.has(body.topic)) return bad();
+  const mode=body.mode;
+  const need=mode==='deep'?3:mode==='free'?1:0;
+  if(!need || !Array.isArray(body.cards)||body.cards.length!==need)return bad();
+  const seen=new Set();const cards=[];
+  for(let i=0;i<need;i++){
+    const c=body.cards[i],d=c&&PRIVACY_CARDS.find(x=>x[0]===c.id);
+    const label=mode==='free'?'오늘의 한 장':['지금 반복되는 패턴','놓친 점','다음 행동'][i];
+    if(!d || seen.has(d[0]) || Object.keys(c).sort().join(',')!=='id,nameEn,nameKo,positionLabel,reversed' || c.nameKo!==d[1] || c.nameEn!==d[2] || c.reversed!==false || c.positionLabel!==label)return bad();
+    seen.add(d[0]);cards.push({id:d[0],nameKo:d[1],nameEn:d[2],reversed:false,positionLabel:label});
   }
-  var mode = body.mode;
-  if (mode !== 'free' && mode !== 'deep') {
-    return { ok: false, message: 'mode는 "free" 또는 "deep"이어야 해요.' };
-  }
-  var question = typeof body.question === 'string' ? body.question.trim() : '';
-  if (!question) return { ok: false, message: '고민 내용을 적어 주세요.' };
-  if (question.length > MAX_QUESTION_CHARS) {
-    return { ok: false, message: '고민은 ' + MAX_QUESTION_CHARS + '자까지 적을 수 있어요.' };
-  }
-  var topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 40) : '';
-  var need = mode === 'deep' ? 3 : 1;
-  if (!Array.isArray(body.cards) || body.cards.length !== need) {
-    return { ok: false, message: mode === 'deep' ? '카드 3장이 필요해요.' : '카드 1장이 필요해요.' };
-  }
-  var cards = [];
-  for (var i = 0; i < body.cards.length; i++) {
-    var c = body.cards[i];
-    if (!c || typeof c !== 'object' || Array.isArray(c)) {
-      return { ok: false, message: '카드 정보가 올바르지 않아요.' };
-    }
-    var id = cleanText(c.id, 40);
-    if (!id) return { ok: false, message: '카드 id가 비어 있어요.' };
-    cards.push({
-      id: id,
-      nameKo: cleanText(c.nameKo, 40),
-      nameEn: cleanText(c.nameEn, 60),
-      reversed: !!c.reversed,
-      positionLabel: cleanText(c.positionLabel, 40)
-    });
-  }
-  return { ok: true, value: { mode: mode, topic: topic, question: question, cards: cards } };
+  return {ok:true,value:{mode:mode,topic:body.topic,question:PRIVACY_PROMPT,cards:cards}};
 }
-
 /* ── IP 분당 제한 & 하루 상한 (메모리 Map, best-effort) ──
    Cloudflare의 같은 인스턴스 안에서만 유효한 간단한 보호 장치입니다.
    무료 등급 한도(RPM/RPD)는 프로젝트 전체에 적용되므로, 실제 한도는 Google이 429로 알려 줍니다. */
@@ -404,7 +388,7 @@ function normalizeDeep(obj) {
 
 export async function handleReading(request, env) {
   var origin = request.headers.get('Origin') || '';
-  if (origin && !isAllowedOrigin(origin)) {
+  if (origin !== 'https://tarotnotekr.github.io') {
     return jsonResponse({ error: 'forbidden_origin', fallback: true }, 403, '');
   }
 

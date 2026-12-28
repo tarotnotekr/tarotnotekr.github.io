@@ -3,19 +3,14 @@ window.TAROTNOTE_CONFIG = {
   // 결제(30일 심층 패스) 버튼이 연결되는 주소. 새 상품 링크가 나오면 이 주소만 바꾸면 됩니다.
   GUMROAD_URL: "https://acadora.gumroad.com/l/tarotnote-30day-pass",
 
-  // 심층 풀이를 만들 백엔드/프록시 주소(선택). 비워 두면 사용자가 'AI 연결 설정'에 입력한 키로
-  // 브라우저에서 직접 호출하거나, 아무 설정이 없으면 기기 안 로컬 엔진으로 풀이합니다.
-  // 프록시 규격: POST JSON(스펙 Input JSON) → 같은 JSON(스펙 Output JSON) 반환.
-  // 꼬리질문은 요청 본문에 followup_question·first_reading이 함께 옵니다(헤더 X-Tarotnote-Mode: followup).
+  // 기존 개인 API 연결은 원문 전송 방지를 위해 비활성화합니다.
   API_ENDPOINT: "",
 
   // 익명 방문·무료 풀이 완료 횟수 전용. 질문이나 카드 데이터를 전송하지 않습니다.
   METRICS_ENDPOINT: "https://tarotnote-metrics.tarotnotekr.workers.dev",
 
-  // 무료 Gemini AI 중계 Worker 주소(선택). Cloudflare Worker(worker/ 폴더)를 배포한 뒤
-  // 그 기본 주소만 여기에 넣으면 무료 1장·심층 3장 풀이가 즉시 AI로 바뀝니다.
-  // 예: "https://tarotnote-ai-proxy.<본인-서브도메인>.workers.dev"
-  // 비워 두면 지금처럼 기기 안 로컬 엔진으로 안전하게 동작합니다(사이트가 깨지지 않음).
+  // 선택한 카드·주제만 별도 동의 뒤 참고 풀이로 전송됩니다.
+  // 자유 입력 원문은 동의해도 전송하지 않습니다.
   AI_PROXY_URL: "https://tarotnote-ai-proxy.tarotnote-api.workers.dev",
 
   // 30일 심층 패스 가격 표기

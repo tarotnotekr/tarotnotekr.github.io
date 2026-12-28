@@ -327,7 +327,7 @@
   }
 
   function aiFallbackBadge() {
-    var badge = el('p', 'ai-fallback-badge', '오늘 AI 풀이량이 잠시 마감되어 기본 풀이를 보여드려요.');
+    var badge = el('p', 'ai-fallback-badge', '카드·주제 참고 AI 대신 기기 안 풀이를 보여드려요.');
     badge.setAttribute('role', 'status');
     return badge;
   }
@@ -375,7 +375,7 @@
     var cardWrap = el('article', 'reading-card');
 
     if (ai) {
-      cardWrap.appendChild(el('p', 'kicker', '무료 · 카드 한 장 · AI 풀이'));
+      cardWrap.appendChild(el('p', 'kicker', '무료 · 카드 한 장 · 카드·주제 참고 AI'));
       cardWrap.appendChild(el('h2', 'reading-headline', ai.summary));
       if (question) {
         var qText = question;
@@ -401,7 +401,8 @@
       cardWrap.appendChild(a2);
 
       cardWrap.appendChild(el('p', 'fine', ai.disclaimer));
-      cardWrap.appendChild(el('p', 'fine', '이 풀이는 무료 AI(Gemini)가 만들었어요. 무료 체험에서는 입력한 내용이 Google 제품·머신러닝 개선에 사용될 수 있어요.'));
+      cardWrap.appendChild(el('p', 'fine', '카드·주제 참고 풀이만 Gemini에서 만들었어요. 입력한 고민은 보내지 않았어요.'));
+      cardWrap.appendChild(el('p', 'action-title', '내 고민을 반영한 기기 내 행동: ' + E.localFree(card, question, topic).act));
 
       state.share.free = {
         scope: 'free', badge: '무료 · 카드 한 장', date: formatDotDate(Date.now()),
@@ -772,7 +773,9 @@
       card.appendChild(aiAct);
 
       card.appendChild(el('p', 'fine', ar.disclaimer));
-      card.appendChild(el('p', 'fine', '이 풀이는 무료 AI(Gemini)가 만들었어요. 무료 체험에서는 입력한 내용이 Google 제품·머신러닝 개선에 사용될 수 있어요.'));
+      card.appendChild(el('p', 'fine', '카드·주제 참고 풀이만 Gemini에서 만들었어요. 입력한 고민은 보내지 않았어요.'));
+      var localAdvice = E.localDeep(state.deep.input).reading.next_action;
+      card.appendChild(el('p', 'action-title', '내 고민을 반영한 기기 내 행동: ' + localAdvice.steps.join(' ')));
     } else {
       var sections = [
         ['1', '지금 반복되는 패턴', r.pattern],
@@ -1005,113 +1008,32 @@
   }
 
   /* ── AI 설정 ── */
-  function syncAIForm() {
-    var p = $('ai-provider').value;
-    var showKey = p === 'openai' || p === 'anthropic';
-    var showModel = showKey;
-    var showEndpoint = p === 'proxy';
-    toggleRow('ai-key', 'ai-key-label', showKey);
-    toggleRow('ai-model', 'ai-model-label', showModel);
-    toggleRow('ai-endpoint', 'ai-endpoint-label', showEndpoint);
-    if (showModel) {
-      $('ai-model').placeholder = AI.defaultModel(p);
-    }
-  }
-  function toggleRow(inputId, labelId, show) {
-    $(inputId).classList.toggle('is-hidden', !show);
-    $(labelId).classList.toggle('is-hidden', !show);
-  }
-
-  function initAISettings() {
-    var s = AI.getSettings();
-    $('ai-provider').value = s.provider;
-    $('ai-key').value = s.key;
-    $('ai-model').value = s.model;
-    $('ai-endpoint').value = s.endpoint;
-    syncAIForm();
-
-    $('ai-provider').addEventListener('change', syncAIForm);
-    $('ai-save').addEventListener('click', function () {
-      var provider = $('ai-provider').value;
-      var s2 = {
-        provider: provider,
-        key: $('ai-key').value.trim(),
-        model: $('ai-model').value.trim(),
-        endpoint: $('ai-endpoint').value.trim()
-      };
-      if ((provider === 'openai' || provider === 'anthropic') && !s2.key) {
-        setStatus('ai-status', 'API 키를 입력해 주세요.', 'error');
-        return;
-      }
-      if (provider === 'proxy' && !s2.endpoint) {
-        setStatus('ai-status', '프록시 주소를 입력해 주세요.', 'error');
-        return;
-      }
-      AI.saveSettings(s2);
-      updateNoticeDynamic();
-      var r = AI.resolve();
-      if (r.mode === 'local') {
-        setStatus('ai-status', '기기 안 풀이로 설정됐어요.', 'ok');
-      } else {
-        setStatus('ai-status', AI.providerLabel(r.provider) + (r.fromConfig ? ' (config.js 프록시)' : '') + ' 연결로 설정됐어요.', 'ok');
-      }
-    });
-    $('ai-clear').addEventListener('click', function () {
-      AI.clearSettings();
-      $('ai-provider').value = 'local';
-      $('ai-key').value = '';
-      $('ai-model').value = '';
-      $('ai-endpoint').value = '';
-      syncAIForm();
-      updateNoticeDynamic();
-      setStatus('ai-status', 'AI 설정을 지웠어요. 기기 안 풀이로 동작해요.', 'ok');
-    });
-  }
-
   function updateProxyCopy() {
     var on = AI.proxyEnabled();
-    var notes = document.querySelectorAll('[data-ai-proxy-note]');
-    for (var i = 0; i < notes.length; i++) notes[i].hidden = !on;
+    document.querySelectorAll('[data-ai-consent]').forEach(function(n) { n.checked = AI.getConsent(); });
+    document.querySelectorAll('[data-ai-proxy-note]').forEach(function(n) { n.hidden = !on; });
     var freeNote = document.querySelector('[data-privacy-note-free]');
-    if (freeNote) {
-      freeNote.textContent = on
-        ? '이름·생년월일 없이 무료 1장 · 무료 AI(Gemini)가 고민을 읽어요'
-        : '이름·생년월일 없이 무료 1장 · 고민은 내 기기에서만 처리';
-    }
+    if (freeNote) freeNote.textContent = '이름·생년월일 없이 무료 1장 · 고민은 내 기기에서만 처리';
     var more = document.querySelector('[data-privacy-more-free]');
-    if (more) {
-      more.textContent = on
-        ? '적은 고민과 뽑은 카드 1장은 무료 풀이를 누를 때 중계 서버(Cloudflare Worker)를 거쳐 Google Gemini 무료 등급으로 전송돼요. 무료 등급에서는 입력한 내용과 AI 응답이 Google 제품·머신러닝 개선에 사용될 수 있고, 사람 검토자가 읽을 수 있어요. 이름·생년월일·연락처는 보내지 않아요.'
-        : '적은 고민과 뽑은 카드는 무료 풀이에서 이 기기 밖으로 나가지 않아요. 3장 심층 풀이를 누를 때만 고민과 카드 3장이 풀이를 만드는 곳으로 전송되며, 이름·생년월일·연락처는 보내지 않아요.';
-    }
+    if (more) more.textContent = '자유롭게 적은 고민과 꼬리질문은 동의 여부와 무관하게 외부 AI로 보내지 않아요. 별도 동의 시에만 선택한 주제·카드 정보와 고정 안내문을 Gemini로 전송해요.';
   }
 
   function updateNoticeDynamic() {
-    var r = AI.resolve();
-    var proxyOn = AI.proxyEnabled();
-    var nodes = document.querySelectorAll('[data-notice-dynamic]');
-    for (var i = 0; i < nodes.length; i++) {
-      var n = nodes[i];
-      if (proxyOn) {
-        n.textContent = '지금은 무료 AI(Gemini) 연결이 켜져 있어요. 고민을 적고 무료 1장을 뽑으면 고민과 카드 1장이, 심층 3장 풀이는 고민과 카드 3장이 중계 서버를 거쳐 Google Gemini로 전송돼요. 무료 체험에서는 입력 내용이 Google 제품·머신러닝 개선에 사용될 수 있어요. 이름·생년월일은 보내지 않아요.';
-        n.classList.add('is-ai');
-      } else if (r.mode === 'ai') {
-        n.textContent = '지금은 ' + AI.providerLabel(r.provider) + ' 연결이 켜져 있어요. 버튼을 누르면 적은 고민과 카드 3장이 그곳으로 전송돼요.';
-        n.classList.add('is-ai');
-      } else {
-        n.textContent = '지금은 기기 안 풀이로 만들어요. 버튼을 눌러도 질문과 카드가 밖으로 전송되지 않아요. AI 연결을 켜면 그때만 선택한 AI 서비스로 전송돼요.';
-        n.classList.remove('is-ai');
-      }
-    }
-    /* 무료 AI 연결 시 '무료 1장은 기기 안에서만 처리' 같은 로컬 전용 안내는 숨깁니다. */
-    var localOnly = document.querySelectorAll('[data-notice-local-only]');
-    for (var j = 0; j < localOnly.length; j++) localOnly[j].hidden = proxyOn;
-    var sendList = document.querySelectorAll('[data-notice-sendlist]');
-    for (var k = 0; k < sendList.length; k++) {
-      sendList[k].textContent = proxyOn
-        ? '고민 내용, 선택한 주제, 뽑은 카드(무료 1장은 1장·심층은 3장, 카드 이름·자리) — 이름·생년월일·연락처 없음'
-        : '고민 내용, 선택한 주제, 뽑은 카드 3장(카드 이름·자리) — 이름·생년월일·연락처 없음';
-    }
+    var on = AI.proxyEnabled();
+    document.querySelectorAll('[data-notice-dynamic]').forEach(function(n) {
+      n.textContent = on ? '카드·주제 참고 AI에 동의하셨어요. 고민 원문은 기기에서만 처리해요.' : '지금은 기기 안 풀이만 만들어요. 외부 AI 호출은 하지 않아요.';
+      n.classList.toggle('is-ai',on);
+    });
+    document.querySelectorAll('[data-notice-sendlist]').forEach(function(n) {n.textContent = on ? '선택한 주제, 카드 ID·이름·자리, 고정 안내문만 — 입력한 고민·꼬리질문 없음' : '외부 AI로 전송하는 항목이 없습니다.';});
+    updateProxyCopy();
+  }
+
+  function initConsent() {
+    document.querySelectorAll('[data-ai-consent]').forEach(function(n) {
+      n.checked = false;
+      n.addEventListener('change',function(){AI.setConsent(n.checked);updateNoticeDynamic();});
+    });
+    updateNoticeDynamic();
   }
 
   /* ── 오늘의 카드 (하루 1장 고정) ── */
@@ -1986,7 +1908,7 @@
     initSharedBanner();
     updateProxyCopy();
     updateNoticeDynamic();
-    initAISettings();
+    initConsent();
     bindEvents();
     if (window.TarotMetrics) window.TarotMetrics.init();
     window.TarotNoteApp = {

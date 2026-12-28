@@ -90,11 +90,11 @@
 
         <div class="privacy-row">
           <p class="privacy-note" data-privacy-note-free>이름·생년월일 없이 무료 1장 · 고민은 내 기기에서만 처리</p>
-          <p class="fine privacy-proxy-note" data-ai-proxy-note hidden>지금은 무료 AI 체험 중이에요: 적은 고민과 뽑은 카드 1장이 중계 서버를 거쳐 Google Gemini로 전송돼요. 무료 체험에서는 입력한 내용이 Google 제품·머신러닝 개선에 사용될 수 있어요. 민감한 개인정보는 적지 마세요.</p>
+          <p class="fine">입력한 고민·꼬리질문 원문은 동의해도 외부 AI로 보내지 않아요. 동의 시 주제·카드와 고정 안내문만 Gemini 무료 등급으로 전송되며 해당 입력은 Google 제품·머신러닝 개선에 사용될 수 있고 사람 검토자가 읽을 수 있어요. 동의는 페이지를 새로 열면 해제됩니다.</p><label class="fine"><input type="checkbox" data-ai-consent autocomplete="off"> 선택한 주제·카드 정보만 Gemini 일반 참고 풀이로 보내는 데 동의 (선택, 언제든 해제)</label><p class="fine privacy-proxy-note" data-ai-proxy-note hidden>선택한 카드·주제 참고 AI가 켜져 있어요.</p>
           <details class="privacy-more">
             <summary>개인정보·전송 안내</summary>
-            <p data-privacy-more-free>적은 고민과 뽑은 카드는 무료 풀이에서 이 기기 밖으로 나가지 않아요. 3장 심층 풀이를 누를 때만 고민과 카드 3장이 풀이를 만드는 곳으로 전송되며, 이름·생년월일·연락처는 보내지 않아요.</p>
-            <p>뽑은 기록은 이 기기 브라우저의 기록장에만 저장되며 서버로 전송되지 않아요. 고민 문장은 '함께 저장'을 체크한 경우에만 남고, 언제든 지울 수 있어요. AI 연결을 직접 설정한 경우에만 입력한 키로 해당 AI 서비스를 호출해요.</p>
+            <p data-privacy-more-free>입력한 고민·꼬리질문 원문은 동의해도 외부 AI로 보내지 않아요. 동의 시 주제·카드와 고정 안내문만 Gemini 무료 등급으로 전송되며 해당 입력은 Google 제품·머신러닝 개선에 사용될 수 있고 사람 검토자가 읽을 수 있어요. 동의는 페이지를 새로 열면 해제됩니다.</p>
+            <p>뽑은 기록은 이 기기 브라우저의 기록장에만 저장되며 서버로 전송되지 않아요. 고민 문장은 '함께 저장'을 체크한 경우에만 남고, 언제든 지울 수 있어요.</p>
           </details>
         </div>
 
@@ -169,14 +169,14 @@
           <div class="notice notice-inline" id="deep-notice" aria-live="polite">
             <h3>3장 심층 풀이를 보시기 전에</h3>
             <p data-notice-local-only>무료 한 장 풀이는 이 기기 안에서만 처리돼요. 적은 고민은 서버로 보내지 않아요.</p>
-            <p data-notice-local-only>심층 풀이를 누를 때만, 적은 고민과 뽑은 카드 3장이 AI 풀이를 만들기 위해 서버로 전송돼요.</p>
-            <p data-notice-local-only>이름이나 생년월일은 보내지 않아요. 원하지 않으면 무료 풀이만 계속 보셔도 돼요.</p>
+            <p data-notice-local-only>심층 풀이도 고민 원문은 언제나 기기에서 처리돼요.</p>
+            <p data-notice-local-only>입력한 고민·꼬리질문 원문은 동의해도 외부 AI로 보내지 않아요. 동의 시 주제·카드와 고정 안내문만 Gemini 무료 등급으로 전송되며 해당 입력은 Google 제품·머신러닝 개선에 사용될 수 있고 사람 검토자가 읽을 수 있어요. 동의는 페이지를 새로 열면 해제됩니다.</p><label class="fine"><input type="checkbox" data-ai-consent autocomplete="off"> 선택한 주제·카드 정보만 Gemini 일반 참고 풀이로 보내는 데 동의 (선택, 언제든 해제)</label><p class="fine">동의하지 않아도 무료와 심층 풀이를 사용할 수 있어요.</p>
             <details>
               <summary>보내는 항목 보기</summary>
-              <p data-notice-sendlist>고민 내용, 선택한 주제, 뽑은 카드 3장(카드 이름·자리) — 이름·생년월일·연락처 없음</p>
+              <p data-notice-sendlist>외부 AI 전송 없음 (동의 기본 꺼짐)</p>
             </details>
             <p class="notice-dynamic" data-notice-dynamic></p>
-            <p class="fine ai-training-note" data-ai-proxy-note hidden>무료 AI 체험에서는 적은 고민과 카드 3장이 중계 서버를 거쳐 Google Gemini로 전송되며, 무료 등급 특성상 입력 내용이 Google 제품·머신러닝 개선에 사용될 수 있어요. 민감한 개인정보는 적지 마세요.</p>
+            <p class="fine ai-training-note" data-ai-proxy-note hidden>동의한 카드와 주제만 참고 AI로 전송해요.</p>
           </div>
 
           <div class="run-row">
@@ -220,7 +220,7 @@
 
     <section class="about" aria-labelledby="about-title">
       <h2 id="about-title">카드는 결론이 아니라 질문이에요.</h2>
-      <p>22장의 메이저 아르카나로 지금 마음을 다른 각도에서 바라봅니다. 타로는 미래나 다른 사람의 속마음을 확인하는 방법이 아니에요. 핵심 답은 적은 질문과 상황을 바탕으로 나와요. 카드는 답을 바꾸지 않고, 생각해 볼 다른 관점을 보여줘요.</p>
+      <p>22장의 메이저 아르카나로 지금 마음을 다른 각도에서 바라봅니다. 타로는 미래나 다른 사람의 속마음을 확인하는 방법이 아니에요. 적은 고민의 상황과 고른 카드의 상징을 함께 읽어 오늘 해볼 작은 행동을 제안해요.</p>
       <p class="fine">기록장은 이 기기 브라우저에만 저장되며 서버로 전송되지 않아요. 언제든 기록장에서 지울 수 있어요.</p>
       <p id="metrics-status" class="fine">방문·풀이 집계는 현재 연결되지 않았어요.</p>
       <label class="fine"><input type="checkbox" id="metrics-optout"> 익명 방문·풀이 집계 제외하기</label>
@@ -232,46 +232,19 @@
   <footer class="site-footer">
     <div class="footer-inner">
       <p class="footer-brand">타로노트 · 카드 한 장, 생각 한 줄</p>
-      <details class="ai-settings" id="ai-settings">
-        <summary>AI 연결 설정 (선택 · 개발자용)</summary>
-        <p class="fine">비워 두면 기기 안 풀이로 동작해요. 연결하면 심층 3장 풀이와 꼬리질문을 실제 AI가 만들어요.</p>
-        <div class="ai-grid">
-          <label class="field-label" for="ai-provider">사용 방식</label>
-          <select id="ai-provider">
-            <option value="local">기기 안 풀이만 쓰기</option>
-            <option value="openai">OpenAI</option>
-            <option value="anthropic">Anthropic Claude</option>
-            <option value="proxy">직접 만든 프록시</option>
-          </select>
-
-          <label class="field-label" for="ai-key" id="ai-key-label">API 키</label>
-          <input id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-...">
-
-          <label class="field-label" for="ai-model" id="ai-model-label">모델</label>
-          <input id="ai-model" type="text" autocomplete="off" spellcheck="false" placeholder="gpt-4o-mini">
-
-          <label class="field-label" for="ai-endpoint" id="ai-endpoint-label">프록시 주소</label>
-          <input id="ai-endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/api/tarotnote">
-        </div>
-        <div class="ai-actions">
-          <button type="button" class="btn outline small" id="ai-save">저장</button>
-          <button type="button" class="btn ghost small" id="ai-clear">지우기</button>
-        </div>
-        <p class="status-line" id="ai-status" aria-live="polite"></p>
-        <p class="fine">입력한 키는 이 브라우저(localStorage)에만 저장되고 타로노트로 보내지지 않아요. AI를 연결한 상태에서 심층 풀이를 누르면 질문과 카드 3장이 해당 AI 서비스로 전송돼요. 이름·생년월일은 보내지 않아요.</p>
-      </details>
+      <p class="fine">개인 API 키 연결은 고민 원문 보호를 위해 사용하지 않아요. 설정은 기존 브라우저에 남지만 전송에 사용하지 않아요.</p>
       <p class="fine footer-fine">카드는 결론이 아니라 질문이에요.</p>
     </div>
   </footer>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="config.js?v=12"></script>
+  <script src="config.js?v=13"></script>
   <script src="data/samples.js?v=11"></script>
   <script src="data/cards.js?v=11"></script>
-  <script src="engine.js?v=11"></script>
-  <script src="ai.js?v=11"></script>
+  <script src="engine.js?v=13"></script>
+  <script src="ai.js?v=13"></script>
   <script src="metrics.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

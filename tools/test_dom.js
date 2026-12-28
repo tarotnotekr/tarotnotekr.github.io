@@ -420,7 +420,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert($('deep-picked').hidden === true, 'picked row hidden after reset');
   assert(!$('followup-input'), 'no leftover followup');
 
-  /* 7-b) v16 안전 가드(심층): 위기 표현이면 AI·타로 풀이 없이 안전 안내 */
+  /* 7-b) v17 안전 가드(심층): 위기 표현이면 AI·타로 풀이 없이 따뜻한 위로 → 안전 안내 */
   const deck2 = $('deck-deep');
   click(deck2.children[1]);
   click(deck2.children[4]);
@@ -429,8 +429,12 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   click($('deep-run'));
   await sleep(30);
   assert(!!rd.querySelector('.safety-guard'), 'deep safety guard rendered');
-  assert(rd.textContent.includes('지금은 카드보다 사람이 먼저예요'), 'deep safety guard title');
+  assert(rd.textContent.includes('지금 많이 힘드셨죠. 혼자 버티지 않으셔도 돼요.'), 'deep safety guard warm crisis title (v17)');
+  assert(rd.textContent.includes('얼마나 버겁고 지치셨으면') && rd.textContent.includes('결코 당신이 약해서가 아니에요'), 'deep safety guard comfort before guidance (v17)');
+  assert(rd.textContent.includes('지금 마음을 편하게 털어놓을 수 있는 곳'), 'deep safety guard gentle help heading (v17)');
   assert(rd.textContent.includes('109') && rd.textContent.includes('1577-0199') && rd.textContent.includes('112') && rd.textContent.includes('119'), 'deep safety guard shows 109/1577-0199/112/119');
+  assert(rd.textContent.includes('기다리고 있을게요'), 'deep safety guard warm closing (v17)');
+  assert(!rd.textContent.includes('신호가 보여서') && !rd.textContent.includes('지금은 카드보다 사람이 먼저예요') && !rd.textContent.includes('안전 안내를 먼저'), 'deep safety guard has no cold system copy (v17)');
   assert(!rd.querySelector('.reading-card') && !rd.textContent.includes('지금 반복되는 패턴'), 'deep safety guard replaces tarot reading');
   assert(fetchCalls === 0, 'deep safety guard sends no network request');
   click(rd.querySelector('[data-safety-edit="deep"]'));
@@ -544,21 +548,29 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert($('result-free').textContent.includes('지금은 무료 AI 맞춤 풀이가 잠시 어려워'),'fallback badge shown');
   assert(calls429===1,'429 quota error is not retried');
 
-  /* 13) v16 안전 가드(무료): AI ON이어도 응급·위기 표현에는 요청 0건 + 안전 안내 */
+  /* 13) v17 안전 가드(무료): AI ON이어도 응급·위기 표현에는 요청 0건 + 따뜻한 위로 → 안전 안내 */
   window.TAROTNOTE_CONFIG.AI_RETRY_DELAY_MS=15;
   let safetyCalls=0;window.fetch=async(...a)=>{safetyCalls++;return {ok:true,text:async()=>JSON.stringify({summary:'AI 맞춤 풀이 요약',insight:'입력하신 고민의 구체적인 상황을 카드 상징과 함께 읽어 오늘 확인할 기준을 정리했어요.',action:'오늘 확인할 사실 한 가지를 적어 보세요.',disclaimer:'참고용 풀이입니다.'})};};
   const beforeJournal=journalStore().length;
   click($('free-reset'));$('q-free').value='갑자기 가슴이 너무 아파요';click($('deck-free').children[0]);await sleep(60);
   assert(!!$('result-free').querySelector('.safety-guard'),'free emergency safety guard rendered');
-  assert($('result-free').textContent.includes('119')&&$('result-free').textContent.includes('응급실'),'emergency guard shows 119/ER guidance');
+  assert($('result-free').textContent.includes('지금 많이 놀라고 아프시겠어요.'),'emergency guard warm title (v17)');
+  assert($('result-free').textContent.includes('몸이 보내는 급한 신호는 무엇보다 먼저 돌봐야 해요')&&$('result-free').textContent.includes('혼자 참거나 지나가길 기다리지 마시고'),'emergency guard comfort first (v17)');
+  assert($('result-free').textContent.includes('119')&&$('result-free').textContent.includes('응급실')&&$('result-free').textContent.includes('가장 빠르고 안전해요'),'emergency guard shows 119/ER guidance');
+  assert($('result-free').textContent.includes('몸이 괜찮아지신 뒤에 언제든 다시 만나요'),'emergency guard warm closing (v17)');
   assert(!$('result-free').querySelector('.reading-card')&&$('free-picked').hidden,'emergency guard hides tarot card reading');
   assert(safetyCalls===0,'emergency guard sends no AI request even with consent on');
   assert(journalStore().length===beforeJournal,'emergency guard adds no journal entry');
   click($('free-reset'));$('q-free').value='죽고 싶을 만큼 힘들어요';click($('deck-free').children[1]);await sleep(30);
   assert(!!$('result-free').querySelector('.safety-guard')&&$('result-free').textContent.includes('109')&&$('result-free').textContent.includes('1577-0199'),'crisis guard shows 109 and 1577-0199');
+  assert($('result-free').textContent.includes('지금 많이 힘드셨죠. 혼자 버티지 않으셔도 돼요.')&&$('result-free').textContent.includes('지금 마음을 편하게 털어놓을 수 있는 곳'),'crisis guard warm title and gentle heading (v17)');
   assert(safetyCalls===0,'crisis guard sends no AI request even with consent on');
   click($('result-free').querySelector('[data-safety-edit="free"]'));
   assert($('result-free').innerHTML===''&&$('free-picked').hidden&&$('q-free').value==='죽고 싶을 만큼 힘들어요','free safety edit resets result and keeps question');
+  click($('free-reset'));$('q-free').value='죽고 싶고 가슴이 너무 아파요';click($('deck-free').children[3]);await sleep(30);
+  assert(!!$('result-free').querySelector('.safety-guard')&&$('result-free').querySelector('[data-safety-level="both"]'),'both emergency+crisis safety guard rendered');
+  assert($('result-free').textContent.includes('지금 많이 힘드시고 놀라우셨겠어요')&&$('result-free').textContent.includes('가까운 응급실')&&$('result-free').textContent.includes('109')&&$('result-free').textContent.includes('기다리고 있을게요'),'both guard shows emergency + crisis comfort and help');
+  assert(safetyCalls===0,'both guard sends no AI request even with consent on');
   click($('free-reset'));$('q-free').value='요즘 잠이 안 오고 피곤해요';click($('deck-free').children[2]);await sleep(80);
   assert(!$('result-free').querySelector('.safety-guard')&&$('result-free').textContent.includes('AI 맞춤 풀이 요약'),'normal health worry passes to normal AI reading');
   assert(safetyCalls===1,'normal health worry sends one AI request');

@@ -387,7 +387,7 @@
     out.appendChild(box);
   }
 
-  /* ── v16 안전 가드 화면 (응급 건강·정서적 위기) ── */
+  /* ── v17 안전 가드 화면 (응급 건강·정서적 위기): 따뜻한 위로 → 부드러운 안전 안내 ── */
   function safetyCallLink(href, num, desc) {
     var a = el('a', 'safety-call');
     a.setAttribute('href', href);
@@ -397,37 +397,55 @@
   }
 
   function buildSafetyGuard(guard, scope) {
+    var isEmergency = !!(guard && guard.emergency);
+    var isCrisis = !!(guard && guard.crisis);
+    var both = isEmergency && isCrisis;
+
     var box = el('article', 'safety-guard');
     box.setAttribute('role', 'alert');
     box.setAttribute('data-safety-scope', scope);
     box.setAttribute('data-safety-level', (guard && guard.level) || '');
-    box.appendChild(el('p', 'safety-kicker', '안전 안내'));
-    box.appendChild(el('h2', 'safety-title', '지금은 카드보다 사람이 먼저예요.'));
-    box.appendChild(el('p', 'safety-lead', '적어 주신 고민에서 바로 도움이 필요한 신호가 보여서, 타로 풀이 대신 안전 안내를 먼저 드려요. 혼자 견디지 않아도 괜찮아요.'));
+    box.appendChild(el('p', 'safety-kicker', '잠시, 먼저 드리는 말'));
+    box.appendChild(el('h2', 'safety-title', both
+      ? '지금 많이 힘드시고 놀라우셨겠어요.'
+      : isEmergency
+        ? '지금 많이 놀라고 아프시겠어요.'
+        : '지금 많이 힘드셨죠. 혼자 버티지 않으셔도 돼요.'));
+    box.appendChild(el('p', 'safety-lead', both
+      ? '몸도 마음도 지금은 가장 먼저 돌봐야 할 때예요. 혼자 참거나 버티지 마시고, 지금 이 마음을 기대어 놓을 곳과 바로 도움을 받을 수 있는 길을 함께 두었어요.'
+      : isEmergency
+        ? '몸이 보내는 급한 신호는 무엇보다 먼저 돌봐야 해요. 지금 혼자 참거나 지나가길 기다리지 마시고, 편하고 빠르게 전문가의 도움을 받으실 수 있게 바로 연결해 드릴게요.'
+        : '얼마나 버겁고 지치셨으면 여기까지 마음을 꺼내셨을까요. 지금 느끼는 무거움은 결코 당신이 약해서가 아니에요. 오늘만큼은 억지로 괜찮은 척하지 않으셔도 돼요. 지금 이 마음을 잠시라도 기대어 털어놓을 수 있도록, 조용히 이야기를 들어 주는 곳을 옆에 두었어요.'));
 
-    if (guard && guard.emergency) {
+    if (isEmergency) {
       var em = el('section', 'safety-block is-emergency');
-      em.appendChild(el('h3', 'safety-block-title', '지금 몸이 위험할 수 있어요'));
-      em.appendChild(el('p', '', '가슴 통증·호흡 곤란·피를 토하는 증상·의식이 흐려지는 상황은 바로 진료가 필요한 응급 증상이에요. 주변에 사람이 있다면 먼저 알리고, 119 또는 가까운 응급실·의료진에게 즉시 연락해 주세요.'));
+      em.appendChild(el('h3', 'safety-block-title', '지금 몸부터 살펴 주세요'));
+      em.appendChild(el('p', '', '가슴 통증이나 숨참, 피를 토하는 증상, 의식이 흐려지는 느낌이 있다면 지켜보지 말고 바로 전문가에게 알려 주세요. 119가 가장 빠르고 안전하게 도움을 받을 수 있는 길이에요.'));
       var emRow = el('div', 'safety-calls');
-      emRow.appendChild(safetyCallLink('tel:119', '119', '응급 신고 · 구급 상담'));
+      emRow.appendChild(safetyCallLink('tel:119', '119', '가장 빠르고 안전해요\n지금 바로 연결'));
       em.appendChild(emRow);
+      em.appendChild(el('p', '', '주변에 가족이나 함께 있는 분이 있다면 지금 바로 불러 도움을 요청해 주세요. 119 연결이 어려우면 가까운 응급실이나 의료진에게도 바로 알려 주세요.'));
       box.appendChild(em);
     }
-    if (guard && guard.crisis) {
+    if (isCrisis) {
       var cr = el('section', 'safety-block is-crisis');
-      cr.appendChild(el('h3', 'safety-block-title', '지금 많이 힘드시다면'));
-      cr.appendChild(el('p', '', '혼자 견디지 않아도 돼요. 아래 번호는 24시간 무료로 연결되는 상담 전화예요. 가까운 신뢰할 수 있는 사람에게 지금 이 마음을 말해 주세요.'));
+      cr.appendChild(el('h3', 'safety-block-title', '지금 마음을 편하게 털어놓을 수 있는 곳'));
       var crRow = el('div', 'safety-calls');
-      crRow.appendChild(safetyCallLink('tel:109', '109', '자살예방 상담전화 · 24시간'));
+      crRow.appendChild(safetyCallLink('tel:109', '109', '자살예방 상담전화 · 24시간 무료,\n부담 없이 전화해도 돼요'));
       crRow.appendChild(safetyCallLink('tel:15770199', '1577-0199', '정신건강 상담전화 · 24시간'));
-      crRow.appendChild(safetyCallLink('tel:112', '112', '경찰 · 즉각 위험할 때'));
-      crRow.appendChild(safetyCallLink('tel:119', '119', '구급 · 응급일 때'));
+      crRow.appendChild(safetyCallLink('tel:112', '112', '즉각 위험할 때'));
+      if (!isEmergency) crRow.appendChild(safetyCallLink('tel:119', '119', '응급일 때'));
       cr.appendChild(crRow);
+      cr.appendChild(el('p', '', '가까운 가족이나 친구, 믿을 수 있는 한 분에게 지금 이 마음을 조심스레 전해 보셔도 좋아요.'));
       box.appendChild(cr);
     }
 
-    box.appendChild(el('p', 'safety-fine', '이 안내는 타로 풀이가 아니라 안전을 위한 안내예요. 몸과 마음이 조금 가라앉으면 그때 다시 카드를 봐도 괜찮아요.'));
+    box.appendChild(el('p', 'safety-outro', both
+      ? '무엇보다 당신의 몸과 마음, 안전이 제일 소중해요. 조금 숨을 고를 수 있게 되면 언제든 다시 만나요. 기다리고 있을게요.'
+      : isEmergency
+        ? '무엇보다 당신의 몸과 안전이 제일 소중해요. 몸이 괜찮아지신 뒤에 언제든 다시 만나요.'
+        : '마음이 조금이라도 숨을 고를 수 있게 된 뒤에, 언제든 다시 들러 주세요. 기다리고 있을게요.'));
+
     var editBtn = el('button', 'btn ghost small safety-edit', '적은 내용 고치기');
     editBtn.type = 'button';
     editBtn.setAttribute('data-safety-edit', scope);

@@ -168,6 +168,21 @@ node --check app.js && node --check ai.js && node --check config.js && node --ch
 - 캐시 버스터: `styles.css`·`config.js`·`data/*`·`engine.js`·`ai.js`·`metrics.js`·`app.js` 모두 `?v=14`.
 - 테스트: `node tools/test_engine.js`, `JSDOM_MODULE=/workspace/.node_tmp/node_modules/jsdom/lib/api.js node tools/test_dom.js`, `node worker/test.mjs` 전부 PASS.
 
+
+### v15 — 기본 규칙 엔진 18상황 버킷 정밀 개편 (`?v=15`, 2026-12-28, `main` 직접 커밋)
+
+- **배경**: v14 기본 무료 풀이(AI 미체크)에 "돈을 빌려간 친구가 답장을 안 한다"를 넣으면 `돈` 한 단어만 보고 **할부·투자 지출을 정리하라**는 엉뚱한 답이 나왔다(무료 기준 10점 만점에 5점).
+- **engine.js `classify(question, topic)`**: 18개 세부 상황 버킷(friend-debt / personal-debt / invest / breakup / crush / boss-credit / job-change / partnership / couple / family / friend-distance / study / housing / burnout / health / pet / transfer / work-general) + general fallback.
+  - 점수 = 단어 가중치(`rules`) + 두 단어 이상 동시 출현 복합 보너스(`combos`) + 오매칭 감점(`neg`, 예: personal-debt는 `빌려준/빌려간/돌려받`이 있으면 −8) + 주제 보정(점수가 있을 때만 +1). 2.5 미만이면 general.
+  - 예: "돈을 빌려간 친구가 답장을 안 한다" → friend-debt **20점**(빌려간 6 + 돈 1 + 친구 1 + 돈×빌려 5 + 빌려×친구 4 + 빌려×답장 3), personal-debt −7.5, invest −4.
+  - 버킷마다: `reflect`(질문 핵심 되짚기 1줄) + `tendency.{positive,caution,turn}`(카드 성향별 해석, `{card}`=카드 약칭·`{motif}`=상징) + `acts[22]`(카드 번호별 실행 1줄) + `FACETS`(면접·제안·답장·송금·팀 분위기 등 좁혀 주기 1줄).
+  - 카드 성향 `CARD_TENDENCY`: 긍정 9장(0·1·3·6·7·8·17·19·21) / 신중 6장(2·4·5·9·11·14) / 전환 7장(10·12·13·15·16·18·20).
+  - `localFree` 반환에 `bucket`·`bucketLabel`·`tendency`·`tendencyLabel`·`reflect`·`cardView`·`scores`가 추가되고 `view` = reflect + cardView. `localDeep`도 같은 버킷 행동·좁혀 주기 문장을 단계에 넣는다(스키마 길이 8~90 유지).
+- **app.js 무료 1장 로컬 결과**: AI 결과와 같은 서식으로 `kicker`(무료 · 카드 한 장 · {버킷 이름}) + `reading-question`(질문 인용) + `reading-meta`(풀이 방식: 기기 안 자체 풀이 · 주제) + `오늘의 관점`(굵은 되짚기 `.reading-reflect` + 카드 해석) + `오늘 해볼 일`. 하단 "이 기기 안에서만" 문구·공유·기록장·오늘의 카드는 그대로.
+- 캐시 버스터: `index.html`의 `styles.css`·`config.js`·`data/*`·`engine.js`·`ai.js`·`metrics.js`·`app.js` 모두 `?v=15`.
+- 테스트: `node tools/test_v15_engine.js` 신규(12개 고민 버킷 매핑·카드 22장×버킷 금지 표현 0·경계 질문·좁혀 주기·심층 연동). 기존 `test_engine.js`·`test_dom.js`·`worker/test.mjs`·`validate.py` 전원 PASS.
+- AI 맞춤 풀이(동의 체크 ON)는 이번에 코드 변경 없음. 실제 라이브 Gemini 응답 12건 채점 결과는 `work/tarotnote-v15-report.md` 참고(12/12 HTTP 200).
+
 ---
 
 ## 2. 유료화 구조

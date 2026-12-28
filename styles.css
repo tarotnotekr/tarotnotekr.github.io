@@ -1122,6 +1122,13 @@ input[type="checkbox"] { accent-color: var(--gold); }
   box-shadow: 0 0 12px rgba(216, 181, 108, 0.28);
 }
 .reading-block p { margin: 0; font-size: 15.5px; line-height: 1.85; word-break: keep-all; color: var(--ink-body); }
+.reading-block p.reading-reflect {
+  margin-bottom: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.7;
+  color: var(--ink);
+}
 
 .action-block {
   background: linear-gradient(165deg, rgba(216, 181, 108, 0.15), rgba(216, 181, 108, 0.04) 58%, rgba(122, 92, 210, 0.1));

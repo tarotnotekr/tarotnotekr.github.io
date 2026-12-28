@@ -415,12 +415,21 @@
 
       if (state.free.aiFallback) cardWrap.appendChild(aiFallbackBadge());
 
+      cardWrap.appendChild(el('p', 'kicker', '무료 · 카드 한 장 · ' + res.bucketLabel));
+      if (question) {
+        var lqText = question;
+        if (lqText.length > 150) lqText = lqText.slice(0, 149) + '…';
+        cardWrap.appendChild(el('p', 'reading-question', '“' + lqText + '”'));
+      }
+      cardWrap.appendChild(el('p', 'reading-meta', '풀이 방식: 기기 안 자체 풀이 · 주제: ' + topic));
+
       var b1 = el('section', 'reading-block');
       var h1 = el('h3');
       h1.appendChild(el('span', 'num-badge', '1'));
       h1.appendChild(document.createTextNode('오늘의 관점'));
       b1.appendChild(h1);
-      b1.appendChild(el('p', '', res.view));
+      if (res.reflect) b1.appendChild(el('p', 'reading-reflect', res.reflect));
+      b1.appendChild(el('p', '', res.cardView || res.view));
       cardWrap.appendChild(b1);
 
       var b2 = el('section', 'reading-block action-block');

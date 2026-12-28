@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 타로노트 로컬 엔진·AI 폴백 자체 점검 (Node 18+)
+/* 타로노트 로컬 엔진·AI 맞춤 풀이 자체 점검 (Node 18+)
    실행: node tools/test_engine.js
    브라우저 전역(window, localStorage, fetch)을 흉내 내어 engine.js / ai.js를 실제로 실행합니다. */
 'use strict';
@@ -116,18 +116,40 @@ for(const q of [q1,q2,q3,q4,q5])assert(new Set(CARDS.map(c=>E.localFree(c,q,'오
  const mock={summary:'일반 카드 참고 풀이',insight:'카드의 상징을 돌아보며 지금 확인할 수 있는 기준을 적어 보세요.',action:'확인할 사실 한 가지를 적어 보세요.',disclaimer:'참고용 풀이입니다.',deepSections:[{title:'상황 진단',body:'카드 상징 참고'},{title:'주의점',body:'카드 상징 참고'},{title:'기준',body:'카드 상징 참고'},{title:'체크리스트',items:['하나 확인','둘 확인','셋 확인']}]};
  global.fetch=async (url,opts)=>{calls.push({url,body:JSON.parse(opts.body),opts});return {ok:true,text:async()=>JSON.stringify(mock)};};
  assert(!AI.proxyEnabled(),'consent default off');
+ assert(AI.proxyEndpoint()==='https://tarotnote-ai-proxy.tarotnote-api.workers.dev/reading','worker endpoint configured');
  const input=E.buildInput(marker,'일·커리어',CARDS.slice(0,3));
  await AI.requestFree(CARDS[0],marker,'일·진로');await AI.requestDeepViaProxy(input);await AI.requestDeep(input);await AI.requestFollowup(input,E.localDeep(input).reading,marker);
  assert(calls.length===0,'no consent zero AI requests');
  AI.setConsent(true);
- await AI.requestFree({...CARDS[0],name_ko:marker},marker,marker);
- await AI.requestDeepViaProxy({...input,question:marker,topic:marker,cards:input.cards.map(c=>({...c,name_ko:marker,orientation:marker}))});
- await AI.requestFollowup(input,E.localDeep(input).reading,marker);
- assert(calls.length===2,'consent only card requests, follow-up local');
- for(const x of calls){assert(!JSON.stringify(x.body).includes(marker),'no private text');assert(x.body.question==='선택한 카드와 주제에 관한 일반적인 참고 풀이를 제공해 주세요.','fixed prompt');assert(x.opts.credentials==='omit'&&x.opts.referrerPolicy==='no-referrer','network minimization');}
+ assert(AI.proxyEnabled(),'consent enables AI');
+ const free=await AI.requestFree(CARDS[0],marker,'일·진로');
+ assert(free.source==='ai'&&free.provider==='worker'&&free.reading&&free.reading.summary==='일반 카드 참고 풀이','free AI reading accepted');
+ assert(calls.length===1,'free request sent');
+ assert(calls[0].url==='https://tarotnote-ai-proxy.tarotnote-api.workers.dev/reading','worker reading url');
+ assert(calls[0].body.mode==='free'&&calls[0].body.topic==='일·진로'&&calls[0].body.question===marker,'question+topic sent with consent');
+ assert(calls[0].body.cards.length===1&&Object.keys(calls[0].body.cards[0]).sort().join(',')==='id,nameEn,nameKo,positionLabel,reversed','card fields only');
+ assert(calls[0].opts.credentials==='omit'&&calls[0].opts.referrerPolicy==='no-referrer','network minimization');
+ const deep=await AI.requestDeepViaProxy({...input,question:marker,topic:'일·커리어'});
+ assert(deep.source==='ai'&&deep.reading&&deep.reading.deepSections.length===4,'deep AI reading accepted');
+ assert(calls.length===2&&calls[1].body.mode==='deep'&&calls[1].body.question===marker&&calls[1].body.cards.length===3,'deep sends question + 3 cards');
+ const fu=await AI.requestFollowup(input,E.localDeep(input).reading,marker);
+ assert(calls.length===2&&fu.source==='local'&&fu.followup&&fu.provider==='local','followup stays local');
+ const longQ='가'.repeat(650);
+ await AI.requestFree(CARDS[0],longQ,'오늘');
+ assert(calls[2].body.question.length===500,'question capped at 500');
+ await AI.requestFree(CARDS[0],'   ','오늘');
+ assert(calls.length===3,'empty question not sent');
+ await AI.requestFree(CARDS[0],'질문','해킹');
+ assert(calls[3].body.topic==='오늘','unknown topic sanitized');
+ global.fetch=async()=>({ok:false,status:429,text:async()=>JSON.stringify({error:'quota_exceeded',fallback:true})});
+ const quota=await AI.requestFree(CARDS[0],marker,'오늘');
+ assert(quota.source==='local'&&quota.fallback&&quota.fallbackReason==='quota_exceeded','quota error falls back to local');
+ global.fetch=async()=>({ok:true,text:async()=>JSON.stringify({summary:'x',insight:'short',action:'y'})});
+ const bad=await AI.requestFree(CARDS[0],marker,'오늘');
+ assert(bad.source==='local'&&bad.fallbackReason==='invalid_response','invalid response falls back to local');
  global.fetch=async()=>new Promise(r=>{respond=r;});
  let pending=AI.requestFree(CARDS[0],marker,'오늘');AI.setConsent(false);respond({ok:true,text:async()=>JSON.stringify(mock)});
  assert((await pending).source==='local','revocation discards pending response');
  assert(!AI.proxyEnabled(),'revoke off');
- if(failures)process.exitCode=1;else console.log('PASS: 9,240 combinations; 110 context/card variations; consent off/on/revocation and raw input exclusion. All network responses mocked.');
+ if(failures)process.exitCode=1;else console.log('PASS: 9,240 combinations; 110 context/card variations; consent-gated question+topic+card AI request, fallbacks, revocation. All network responses mocked.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

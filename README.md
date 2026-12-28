@@ -10,7 +10,8 @@
 
 ### 무료 · 카드 한 장
 - 질문 입력 + 주제(오늘 / 일·진로 / 관계 / 선택) + 메이저 아르카나 22장 중 한 장 선택
-- 질문과 카드는 **기기(브라우저) 안에서만** 처리되며 서버로 보내지 않습니다.
+- 기본은 **기기(브라우저) 안에서만** 처리되며 서버로 보내지 않습니다.
+- 질문 입력칸 아래 **‘AI 맞춤 풀이 받기 (선택)’**를 체크한 경우에만 입력한 고민·주제·카드를 무료 Gemini API로 보내 맞춤 풀이를 받습니다(미체크·한도 초과·오류 시 자체 풀이로 자동 폴백). 동의는 페이지를 새로 열면 해제됩니다.
 - 카드별 관점 1개와 오늘 해볼 일 1개를 보여 줍니다.
 
 ### 오늘의 카드 (하루 1장 고정)
@@ -28,20 +29,17 @@
 
 ### 심층 · 카드 세 장 + 꼬리질문 1회 (30일 심층 패스)
 - 자리: 1번 지금 반복되는 패턴 → 2번 놓친 점 → 3번 다음 행동
-- 심층 풀이를 누르기 전에 데이터 전송 사전 안내 문구를 표시합니다(이름·생년월일 없음).
+- 질문 입력칸 아래 ‘AI 맞춤 풀이 받기 (선택)’를 체크하면 입력한 고민·주제·카드로 무료 Gemini 3장 풀이를 만들고, 체크하지 않거나 한도 초과·오류 시에는 기기 안 자체 풀이(9,240개 조합)로 보여 줍니다.
 - 결과: 지금 반복되는 패턴 → 놓친 점 → 3장 연결 풀이 → 다음 행동(제목·단계·카드 근거) → 주의할 점 → 꼬리질문 칩 3개
-- 같은 카드로 꼬리질문 **1회**만 입력·응답할 수 있고, 사용 후에는 안내 문구로 바뀝니다.
+- 같은 카드로 꼬리질문 **1회**만 입력·응답할 수 있고(기기 안 로컬 엔진), 사용 후에는 안내 문구로 바뀝니다.
 
 ### 풀이 엔진
-0. `config.js`의 `AI_PROXY_URL`(무료 Gemini 중계 Worker)이 설정돼 있으면 무료 1장·심층 3장을 `POST {AI_PROXY_URL}/reading`으로 요청합니다. Worker가 없거나 한도 초과·오류면 기존 로컬 엔진으로 자동 폴백하고 "오늘 AI 풀이량이 잠시 마감되어 기본 풀이를 보여드려요." 배지를 보여 줍니다. 비워 두면 기존 방식 그대로입니다.
-1. `config.js`의 `API_ENDPOINT`(프록시)가 설정돼 있으면 그곳으로 요청합니다.
-2. 또는 페이지 아래 **AI 연결 설정(선택)** 에서 OpenAI / Anthropic Claude / 프록시를 입력하면
-   스펙의 시스템 프롬프트와 JSON 스키마로 실제 LLM API를 호출합니다.
-   - 응답은 클라이언트에서 스키마 검증 + 금지 표현·개인정보 패턴 필터를 거치고, 실패하면 1회 재생성합니다.
-   - 20초 타임아웃, 실패 시 기기 안 로컬 엔진으로 자동 대체합니다.
-3. 아무것도 연결하지 않아도 **로컬 엔진**이 22장 카드별 고유 상징·관점·행동 데이터와 질문 키워드로
-   카드 조합마다 다른 다음 행동을 만듭니다. 스펙 4장의 샘플 조합 A(정의→은둔자→별),
-   B(악마→탑→절제), C(바보→매달린 사람→전차)는 샘플 고민과 맞을 때 그대로 적용됩니다.
+- **기기 안 자체 풀이(기본)**: 22장 카드 조합(3장 22×21×20 = 9,240개)마다 다른 패턴·놓친 점·다음 행동을 만듭니다. 질문의 구체적 상황(면접·제안·답장·송금·팀 분위기 등 110개 맥락)과 카드별 상징을 반영합니다. 스펙 4장의 샘플 조합 A(정의→은둔자→별), B(악마→탑→절제), C(바보→매달린 사람→전차)는 샘플 고민과 맞을 때 그대로 적용됩니다.
+- **무료 Gemini AI 맞춤 풀이(선택)**: ‘AI 맞춤 풀이 받기 (선택)’ 체크 + 질문 입력 시 `config.js`의 `AI_PROXY_URL`(무료 Gemini 중계 Worker)로 `POST {AI_PROXY_URL}/reading` 요청을 보냅니다.
+  - 본문: `{ mode: "free"|"deep", topic, question(최대 500자), cards: [{ id, nameKo, nameEn, reversed, positionLabel }] }`
+  - Worker가 없거나 한도 초과·오류·응답 형식 오류면 기기 안 자체 풀이로 자동 폴백하고 안내 배지를 보여 줍니다.
+  - API 키는 Cloudflare Secret(`GEMINI_API_KEY`)에만 보관합니다. 자세한 배포 방법은 `worker/README.md` 참고.
+- 질문·카드·고민 원문은 체크하지 않으면 외부로 보내지 않습니다. 익명 집계(`metrics.js`)는 `event_id`·`event_type`·`source` 3필드만 전송합니다.
 
 ### 30일 심층 패스
 - 가격: `$2.99` · 30일 — 가격·이용권 코드 안내와 결제 버튼은 심층 게이트 한 곳에 모여 있습니다(하단 중복 섹션 없음).
@@ -55,14 +53,14 @@
 ```
 index.html            화면
 styles.css            스타일 (모바일 우선)
-config.js             결제 링크·프록시 주소·이용권 코드 설정
+config.js             결제 링크·AI 중계 주소·익명 집계 주소·이용권 코드 설정
 data/cards.js         메이저 아르카나 22장 데이터 (상징·관점·패턴·행동·꼬리질문)
 data/samples.js       스펙 샘플 조합 A/B/C와 꼬리질문 예시
 images/rws-00.jpg ~ rws-21.jpg  메이저 아르카나 22장 라이더 웨이트 스미스 그림(1909, 퍼블릭 도메인 · Pamela Colman Smith)
 engine.js             로컬 풀이 엔진, 프롬프트, JSON 스키마, 검증
-ai.js                 AI 연결(OpenAI / Anthropic / 프록시 / 무료 Gemini Worker)과 폴백
-app.js                화면 동작 (카드 뽑기, 풀이 표시, 패스 코드, AI 설정, 기록장, 오늘의 카드, 공유)
-worker/               무료 Gemini AI 중계 Cloudflare Worker (index.js·wrangler.toml·README.md·test.mjs)
+ai.js                 선택 동의 시 무료 Gemini Worker 호출(질문·주제·카드 전송)과 자체 풀이 폴백
+app.js                화면 동작 (카드 뽑기, 풀이 표시, 패스 코드, AI 선택 동의, 기록장, 오늘의 카드, 공유)
+worker/               무료 Gemini AI 중계 Cloudflare Worker (index.js·wrangler.toml·README.md·test.mjs) — 라이브 배포본과 같은 코드
 schemas/              스펙의 JSON Schema 파일
 favicon.svg
 .nojekyll
@@ -75,11 +73,7 @@ favicon.svg
 - 무료 Gemini Worker(`AI_PROXY_URL`) 규격
   - `POST {AI_PROXY_URL}/reading`: `{ mode: "free"|"deep", topic, question, cards: [{ id, nameKo, nameEn, reversed, positionLabel }] }`
   - 성공: `{ summary, insight, action, disclaimer }` (free) · `{ summary, insight, action, deepSections, disclaimer }` (deep)
-  - 실패: `{ error: "quota_exceeded"|"upstream_error"|..., fallback: true }` → 사이트는 로컬 엔진으로 자동 폴백
+  - 실패: `{ error: "quota_exceeded"|"upstream_error"|..., fallback: true }` → 사이트는 자체 풀이로 자동 폴백
   - API 키는 Cloudflare Secret(`GEMINI_API_KEY`)에만 보관합니다. 자세한 배포 방법은 `worker/README.md` 참고.
-- 프록시(`API_ENDPOINT`) 규격
-  - 심층: `POST` 본문 = 스펙 Input JSON → 응답 = 스펙 Output JSON (또는 `{ "reading": {...} }`)
-  - 꼬리질문: `POST` 본문 = 스펙 Input JSON + `first_reading` + `followup_question`, 헤더 `X-Tarotnote-Mode: followup`
-    → 응답 = 꼬리질문 Output JSON (또는 `{ "followup": {...} }`)
-- 직접 API 키를 입력하는 방식은 키를 해당 브라우저의 `localStorage`에만 저장하며, 타로노트 서버로 보내지 않습니다.
+  - 요청 시 `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`로 보냅니다.
 - 이름·생년월일·연락처는 화면·프롬프트·입력 스키마 어디에도 사용하지 않습니다.

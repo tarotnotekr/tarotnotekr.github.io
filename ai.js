@@ -1,4 +1,5 @@
-/* TarotNote: default device-only. Explicit per-page consent permits only fixed card/topic fields. */
+/* TarotNote v14: 기본은 기기 안 자체 풀이. 'AI 맞춤 풀이 받기'를 선택한 페이지만
+   입력한 고민·주제·카드를 무료 Gemini 중계 Worker로 보내 맞춤 풀이를 받는다. */
 (function(global){
 'use strict';
 var consent=false, pending=new Set(), generation=0;
@@ -14,7 +15,7 @@ function resolve(){return {mode:'local'};}
 function getSettings(){return {provider:'local',key:'',model:'',endpoint:''};}
 function saveSettings(){return getSettings();}
 function clearSettings(){try{global.localStorage.removeItem('tarotnote_ai_v1');}catch(e){}}
-function providerLabel(provider){return provider==='worker'?'Gemini (카드·주제 참고)':'기기 내 풀이';}
+function providerLabel(provider){return provider==='worker'?'Gemini 무료 AI 맞춤 풀이':'기기 내 풀이';}
 function defaultModel(){return '';}
   function trimText(v, max) { return typeof v === 'string' ? v.trim().slice(0, max || 1200) : ''; }
 
@@ -56,14 +57,16 @@ function defaultModel(){return '';}
     return { summary: summary, insight: insight, action: action, deepSections: out, disclaimer: disclaimer };
   }
 
-
 function fallback(reason){return {reading:null,source:'local',provider:'local',fallback:true,fallbackReason:reason||'local_only'};}
 function safeTopic(t){var allowed=E().TOPICS_FREE.concat(E().TOPICS_DEEP);return allowed.indexOf(t)>=0?t:'오늘';}
+function safeQuestion(q){return typeof q==='string'?q.trim().slice(0,500):'';}
 function safeCard(c,i,mode){var d=c&&E().getCard(c.id);if(!d)throw Error('invalid_card');return {id:d.id,nameKo:d.name_ko,nameEn:d.name_en,reversed:false,positionLabel:mode==='free'?'오늘의 한 장':E().SLOT_LABELS[E().SLOTS[i]]||''};}
-async function ask(mode,topic,cards){
+async function ask(mode,topic,cards,question){
+ var q=safeQuestion(question);
  if(!proxyEnabled())return fallback('consent_required');
+ if(!q)return fallback('empty_question');
  if(!Array.isArray(cards)||cards.length!==(mode==='free'?1:3))return fallback('invalid_card');
- var payload;try{payload={consent_version:'card-topic-v1',mode:mode,topic:safeTopic(topic),question:'선택한 카드와 주제에 관한 일반적인 참고 풀이를 제공해 주세요.',cards:cards.map(function(c,i){return safeCard(c,i,mode);})};}catch(e){return fallback('invalid_card');}
+ var payload;try{payload={mode:mode,topic:safeTopic(topic),question:q,cards:cards.map(function(c,i){return safeCard(c,i,mode);})};}catch(e){return fallback('invalid_card');}
  var controller=new AbortController(), token=generation, timer=setTimeout(function(){controller.abort();},28000);
  pending.add(controller);
  try{
@@ -71,13 +74,13 @@ async function ask(mode,topic,cards){
   var result=await global.fetch(proxyEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
   if(!proxyEnabled()||generation!==token)return fallback('consent_revoked');
   var obj=JSON.parse(await result.text());if(!proxyEnabled()||generation!==token)return fallback('consent_revoked');
-  if(!result.ok||!obj||obj.fallback||obj.error)return fallback('proxy_unavailable');
+  if(!result.ok||!obj||obj.fallback||obj.error)return fallback((obj&&obj.error)||'proxy_unavailable');
   var reading=mode==='free'?sanitizeFreeReading(obj):sanitizeDeepReading(obj);
   return reading?{reading:reading,source:'ai',provider:'worker',fallback:false}:fallback('invalid_response');
  }catch(e){return fallback('proxy_unavailable');}finally{clearTimeout(timer);pending.delete(controller);}
 }
-function requestFree(card,_question,topic){return ask('free',topic,[card]);}
-function requestDeepViaProxy(input){return ask('deep',input.topic,input.cards);}
+function requestFree(card,question,topic){return ask('free',topic,[card],question);}
+function requestDeepViaProxy(input){return ask('deep',input.topic,input.cards,input.question);}
 function requestDeep(input){var r=E().localDeep(input);r.provider='local';return Promise.resolve(r);}
 function requestFollowup(input,firstReading,question){var r=E().localFollowup(input,firstReading,question);r.provider='local';return Promise.resolve(r);}
 global.TarotAI={getConsent:getConsent,setConsent:setConsent,proxyEndpoint:proxyEndpoint,proxyEnabled:proxyEnabled,resolve:resolve,getSettings:getSettings,saveSettings:saveSettings,clearSettings:clearSettings,providerLabel:providerLabel,defaultModel:defaultModel,sanitizeFreeReading:sanitizeFreeReading,sanitizeDeepReading:sanitizeDeepReading,requestFree:requestFree,requestDeepViaProxy:requestDeepViaProxy,requestDeep:requestDeep,requestFollowup:requestFollowup};

@@ -327,7 +327,7 @@
   }
 
   function aiFallbackBadge() {
-    var badge = el('p', 'ai-fallback-badge', '카드·주제 참고 AI 대신 기기 안 풀이를 보여드려요.');
+    var badge = el('p', 'ai-fallback-badge', '지금은 무료 AI 맞춤 풀이가 잠시 어려워 기기 안 자체 풀이로 보여드려요.');
     badge.setAttribute('role', 'status');
     return badge;
   }
@@ -375,14 +375,14 @@
     var cardWrap = el('article', 'reading-card');
 
     if (ai) {
-      cardWrap.appendChild(el('p', 'kicker', '무료 · 카드 한 장 · 카드·주제 참고 AI'));
+      cardWrap.appendChild(el('p', 'kicker', '무료 · 카드 한 장 · AI 맞춤 풀이'));
       cardWrap.appendChild(el('h2', 'reading-headline', ai.summary));
       if (question) {
         var qText = question;
         if (qText.length > 150) qText = qText.slice(0, 149) + '…';
         cardWrap.appendChild(el('p', 'reading-question', '“' + qText + '”'));
       }
-      cardWrap.appendChild(el('p', 'reading-meta', '풀이 방식: AI 풀이 · ' + AI.providerLabel('worker') + ' · 주제: ' + topic));
+      cardWrap.appendChild(el('p', 'reading-meta', '풀이 방식: ' + AI.providerLabel('worker') + ' · 주제: ' + topic));
 
       var a1 = el('section', 'reading-block');
       var ah1 = el('h3');
@@ -401,8 +401,7 @@
       cardWrap.appendChild(a2);
 
       cardWrap.appendChild(el('p', 'fine', ai.disclaimer));
-      cardWrap.appendChild(el('p', 'fine', '카드·주제 참고 풀이만 Gemini에서 만들었어요. 입력한 고민은 보내지 않았어요.'));
-      cardWrap.appendChild(el('p', 'action-title', '내 고민을 반영한 기기 내 행동: ' + E.localFree(card, question, topic).act));
+      cardWrap.appendChild(el('p', 'fine', '선택하신 동의에 따라 입력한 고민·주제·카드로 무료 Gemini 맞춤 풀이를 만들었어요.'));
 
       state.share.free = {
         scope: 'free', badge: '무료 · 카드 한 장', date: formatDotDate(Date.now()),
@@ -773,9 +772,7 @@
       card.appendChild(aiAct);
 
       card.appendChild(el('p', 'fine', ar.disclaimer));
-      card.appendChild(el('p', 'fine', '카드·주제 참고 풀이만 Gemini에서 만들었어요. 입력한 고민은 보내지 않았어요.'));
-      var localAdvice = E.localDeep(state.deep.input).reading.next_action;
-      card.appendChild(el('p', 'action-title', '내 고민을 반영한 기기 내 행동: ' + localAdvice.steps.join(' ')));
+      card.appendChild(el('p', 'fine', '선택하신 동의에 따라 입력한 고민·주제·카드로 무료 Gemini 맞춤 풀이를 만들었어요.'));
     } else {
       var sections = [
         ['1', '지금 반복되는 패턴', r.pattern],
@@ -1007,33 +1004,20 @@
     }
   }
 
-  /* ── AI 설정 ── */
-  function updateProxyCopy() {
-    var on = AI.proxyEnabled();
-    document.querySelectorAll('[data-ai-consent]').forEach(function(n) { n.checked = AI.getConsent(); });
-    document.querySelectorAll('[data-ai-proxy-note]').forEach(function(n) { n.hidden = !on; });
-    var freeNote = document.querySelector('[data-privacy-note-free]');
-    if (freeNote) freeNote.textContent = '이름·생년월일 없이 무료 1장 · 고민은 내 기기에서만 처리';
-    var more = document.querySelector('[data-privacy-more-free]');
-    if (more) more.textContent = '자유롭게 적은 고민과 꼬리질문은 동의 여부와 무관하게 외부 AI로 보내지 않아요. 별도 동의 시에만 선택한 주제·카드 정보와 고정 안내문을 Gemini로 전송해요.';
-  }
-
-  function updateNoticeDynamic() {
-    var on = AI.proxyEnabled();
-    document.querySelectorAll('[data-notice-dynamic]').forEach(function(n) {
-      n.textContent = on ? '카드·주제 참고 AI에 동의하셨어요. 고민 원문은 기기에서만 처리해요.' : '지금은 기기 안 풀이만 만들어요. 외부 AI 호출은 하지 않아요.';
-      n.classList.toggle('is-ai',on);
-    });
-    document.querySelectorAll('[data-notice-sendlist]').forEach(function(n) {n.textContent = on ? '선택한 주제, 카드 ID·이름·자리, 고정 안내문만 — 입력한 고민·꼬리질문 없음' : '외부 AI로 전송하는 항목이 없습니다.';});
-    updateProxyCopy();
+  /* ── AI 맞춤 풀이 동의(페이지 새로고침 시 기본 해제) ── */
+  function syncConsentUI() {
+    document.querySelectorAll('[data-ai-consent]').forEach(function (n) { n.checked = AI.getConsent(); });
   }
 
   function initConsent() {
-    document.querySelectorAll('[data-ai-consent]').forEach(function(n) {
+    document.querySelectorAll('[data-ai-consent]').forEach(function (n) {
       n.checked = false;
-      n.addEventListener('change',function(){AI.setConsent(n.checked);updateNoticeDynamic();});
+      n.addEventListener('change', function () {
+        AI.setConsent(n.checked);
+        syncConsentUI();
+      });
     });
-    updateNoticeDynamic();
+    syncConsentUI();
   }
 
   /* ── 오늘의 카드 (하루 1장 고정) ── */
@@ -1906,8 +1890,6 @@
     renderJournal();
     if (state.daily) renderDaily();
     initSharedBanner();
-    updateProxyCopy();
-    updateNoticeDynamic();
     initConsent();
     bindEvents();
     if (window.TarotMetrics) window.TarotMetrics.init();

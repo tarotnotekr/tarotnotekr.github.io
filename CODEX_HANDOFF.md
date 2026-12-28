@@ -17,10 +17,10 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 | 경로 | 역할 |
 | --- | --- |
 | `index.html` | 단일 화면. 히어로 카드 부채꼴 비주얼(`.hero-fan` — `images/rws-01/02/17.jpg` 3장, `aria-hidden`), 골드 디바이더(`.hero-divider`), 무료 우선 안내 한 줄(`.hero-free-note` — `?v=11`에서 가격 비교 배지 삭제), 오늘의 카드(`#daily-draw`·`#daily-result`), 질문 입력, 고민별 빠른 시작 칩 4개(`.quick-chip`), 주제 선택, 무료 1장 풀이, 3장 심층 풀이 게이트(패스 코드 입력 `#gate-code`·Gumroad 버튼 `.gumroad-link` 한 곳), 심층 전송 안내 1곳(`#deep-notice`), 내 타로 기록장(`#journal`), 공유받은 카드 배너(`#shared-banner`), 접이식 AI 연결 설정(`details#ai-settings`, 기본 닫힘), 토스트(`#toast`) |
-| `config.js` | 운영 설정. `GUMROAD_URL`, `API_ENDPOINT`, `AI_PROXY_URL`(무료 Gemini Worker 스위치, 기본 빈 문자열), `PASS_PRICE`($2.99), `PASS_DAYS`(30), `PASS_CODES`(`TAROT30`). 이 파일만 고치면 배포본에 반영됨 |
+| `config.js` | 운영 설정. `GUMROAD_URL`, `METRICS_ENDPOINT`(익명 집계), `AI_PROXY_URL`(무료 Gemini 중계 Worker 주소), `PASS_PRICE`($2.99), `PASS_DAYS`(30), `PASS_CODES`(`TAROT30`). 이 파일만 고치면 배포본에 반영됨 |
 | `app.js` | 화면 동작. 빠른 시작 칩(`syncQuickChips`), 카드 선택, 풀이 표시, `localStorage` 30일 패스 해금·만료, 꼬리질문 1회 제한, AI 설정 저장, 카드 이미지 폴백 SVG, **오늘의 카드**(`dailyCardIdFor`), **기록장**(`addJournal`·`renderJournal`), **공유 PNG/링크**(`buildShareCanvas`·`sharePng`·`shareLink`), **무료 AI 로딩·폴백 배지**(`startFreeAi`·`aiFallbackBadge`) |
 | `engine.js` | 로컬 풀이 엔진. 22장 상징/관점/패턴/행동 데이터 조합, 프롬프트, JSON 스키마 검증, 금지 표현·개인정보 패턴 필터 |
-| `ai.js` | AI 연결(OpenAI / Anthropic Claude / 프록시) + 무료 Gemini Worker 호출(`requestFree`·`requestDeepViaProxy`·`proxyEnabled`·`proxyEndpoint`). 20초 타임아웃(Worker 28초), 스키마 검증 실패 시 1회 재생성, 실패 시 로컬 엔진으로 자동 대체 |
+| `ai.js` | (v14) 선택 동의 시 무료 Gemini Worker 호출(`requestFree`·`requestDeepViaProxy`·`proxyEnabled`·`proxyEndpoint`·`setConsent`/`getConsent`). 입력한 고민·주제·카드를 전송하고 28초 타임아웃, 실패 시 로컬 엔진으로 자동 대체. 꼬리질문은 로컬 |
 | `worker/index.js` | **무료 Gemini AI 중계 Cloudflare Worker**(ES 모듈). `POST /reading`, `GET /` 헬스체크, CORS(`https://tarotnotekr.github.io`·`http://localhost`·`http://127.0.0.1`), 입력 검증(질문 500자·mode·카드 수), IP 분당 제한(기본 6), 하루 상한(기본 400, 메모리 best-effort), 25초 타임아웃, Gemini `generateContent` 호출(`env.GEMINI_API_KEY` Secret), 무료/심층 시스템 프롬프트·응답 정규화. 실패 시 `{ error, fallback: true }` |
 | `worker/wrangler.toml` | Worker 이름 `tarotnote-ai-proxy`, `main = "index.js"`, `compatibility_date = "2026-12-01"`, `[vars]` `GEMINI_MODEL`(기본 `gemini-3.5-flash-lite`)·`DAILY_LIMIT`(400)·`RATE_LIMIT_PER_MIN`(6). API 키는 여기 적지 말고 Secret으로 |
 | `worker/README.md` | 초보자용 Worker 배포·키 설정·테스트 안내 |
@@ -38,7 +38,7 @@ GPT/Codex 등 다른 AI 작업 도구와 같은 맥락을 공유하기 위한 �
 
 ### 동작 요약
 
-- 무료 1장: 질문 + 카드 1장 → 관점 1개 + 오늘 해볼 일 1개. 가입 없이, 질문은 서버로 보내지 않음(브라우저 안에서만 처리).
+- 무료 1장: 질문 + 카드 1장 → 관점 1개 + 오늘 해볼 일 1개. 가입 없이 기본은 브라우저 안에서만 처리하고, 질문 입력칸 아래 `AI 맞춤 풀이 받기 (선택)`를 체크한 경우에만 입력한 고민·주제·카드를 무료 Gemini로 보내 맞춤 풀이를 받는다(미체크·실패 시 자체 풀이 폴백).
 - 3장 심층 풀이(30일 심층 패스): 지금 반복되는 패턴 → 놓친 점 → 다음 행동 + 꼬리질문 1회.
 
 ### 전환 개선 1차 (PR #1 · 병합됨, `main` 반영)
@@ -154,6 +154,19 @@ node worker/test.mjs              # Worker 단위 점검 (가짜 fetch)
 node --check app.js && node --check ai.js && node --check config.js && node --check worker/index.js
 ```
 `tools/test_dom.js`는 위 기능(중복 제거, 기록장 저장·메모·삭제·전체 지우기, 질문 저장 opt-in 기본 해제/체크 시 저장, 빠른 시작 칩 덮어쓰기 방지, 오늘의 카드 고정·새로고침 복원, 공유 링크 복사, AI 설정 기본 닫힘, `?cards=` 공유 배너, 개인정보 한 줄 안내, `AI_PROXY_URL` 빈 값 기본 동작·Worker mock 성공·429 폴백)을 검증한다.
+
+### v14 — AI 맞춤 풀이 복원(선택 동의 · 질문 포함) + 초깔끔 첫 화면 (`?v=14`, 2026-12-28, `main` 직접 커밋)
+
+- **방향 확정(A안)**: "제대로 된 고민 답변"을 위해 무료 Gemini 맞춤 풀이를 복원. 단, **선택 동의(기본 꺼짐)** 시에만 **입력한 고민 질문 원문 + 주제 + 뽑은 카드**를 `https://tarotnote-ai-proxy.tarotnote-api.workers.dev/reading`으로 전송한다. 미동의·한도 초과·오류·형식 오류 시 기기 안 자체 풀이(9,240개 조합)로 자동 폴백한다.
+- **첫 화면 초깔끔 UI**:
+  - 카드 위 1줄: `이름·생년월일 없이 무료 1장 · 고민은 사이트에 저장하지 않습니다` (`[data-privacy-note-free]`, `.privacy-row`는 이 1줄만).
+  - 질문 입력칸 바로 아래(무료·심층 각각): 1줄 체크박스 `AI 맞춤 풀이 받기 (선택)` (`[data-ai-consent]`, 두 곳 동기화, 페이지를 새로 열면 해제) + 접힌 `▸ 개인정보·AI 안내` (`details.ai-consent-more`).
+  - 접힌 안내에만 honest 문구: "선택 시 입력한 고민·주제·카드가 무료 Gemini API로 전송되며, Google 약관에 따라 제품 개선·사람 검토에 활용될 수 있습니다. 이름·연락처·민감정보는 적지 마세요. (미선택 시 기기 안 자체 풀이만 사용 · 페이지를 새로 열면 선택 해제)".
+  - 무서운 7줄 경고문·카드 위 체크박스·`보내는 항목 보기`·동적 AI 문구 제거. 심층 안내(`#deep-notice`)도 짧게 정리.
+- **워커**: 라이브 `tarotnote-ai-proxy`는 질문을 받는 v10 코드로 동작 중임을 실제 POST 호출로 확인(HTTP 200, 질문 내용을 반영한 맞춤 풀이 응답). v13에서 저장소에 들어갔던 "고정 질문만 허용" 프라이버시 계약 버전은 라이브에 배포되지 않아 `worker/index.js`를 라이브와 같은 v10 코드로 되돌렸다. **Cloudflare Worker 재배포는 하지 않았다.**
+- `ai.js`: 동의 시 `{ mode, topic, question(최대 500자), cards: [{ id, nameKo, nameEn, reversed, positionLabel }] }`를 Worker로 POST(`credentials: 'omit'`, `referrerPolicy: 'no-referrer'`). 꼬리질문은 기기 안 로컬 엔진 유지.
+- 캐시 버스터: `styles.css`·`config.js`·`data/*`·`engine.js`·`ai.js`·`metrics.js`·`app.js` 모두 `?v=14`.
+- 테스트: `node tools/test_engine.js`, `JSDOM_MODULE=/workspace/.node_tmp/node_modules/jsdom/lib/api.js node tools/test_dom.js`, `node worker/test.mjs` 전부 PASS.
 
 ---
 

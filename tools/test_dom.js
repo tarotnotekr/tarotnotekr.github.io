@@ -4,7 +4,8 @@
    (ESM import는 NODE_PATH를 따르지 않으므로 JSDOM_MODULE=<jsdom 경로>도 지원)
    무료 1장 → 심층 게이트 → TAROT30 해금 → 3장 선택 → 심층 풀이 → 꼬리질문 1회 → 종료 안내,
    화면 다이어트(중복 제거), 오늘의 카드 고정, 기록장(localStorage) 저장·메모·삭제,
-   공유 링크 복사, AI 설정 기본 닫힘, 새로고침 복원까지 확인합니다. */
+   공유 링크 복사, 새로고침 복원, 그리고 v14 초깔끔 첫 화면(카드 위 1줄 + 질문칸 아래 AI 선택 1줄, 접힌 AI 안내)과
+   동의 시 실제 질문 전송·미동의/실패 시 자체 풀이 폴백까지 확인합니다. */
 'use strict';
 
 const fs = require('fs');
@@ -161,16 +162,32 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   const appApi = window.TarotNoteApp;
   assert(!!appApi && typeof appApi.dailyCardIdFor === 'function', 'app API exposed');
 
-  /* 0-a-2) 개인정보 한 줄 안내 · AI_PROXY_URL 미설정(빈 URL) 기본 동작 */
+  /* 0-a-2) 초깔끔 첫 화면(v14): 카드 위 1줄 + 질문칸 바로 아래 AI 선택 1줄 + 접힌 AI 안내 */
   const privacyTips = document.querySelectorAll('.privacy-tip');
   assert(privacyTips.length === 2, 'privacy tip line in both free and deep');
   assert([...privacyTips].every((t) => t.textContent.trim() === '실명·전화번호·계좌번호 같은 개인정보는 빼고 고민만 적어 주세요.'), 'privacy tip wording');
   assert($('q-free').nextElementSibling === privacyTips[0] && $('q-deep').nextElementSibling === privacyTips[1], 'privacy tip right under question inputs');
-  const proxyNotes = document.querySelectorAll('[data-ai-proxy-note]');
-  assert(proxyNotes.length === 2 && [...proxyNotes].every((n) => n.hidden === true), 'ai proxy notes hidden when AI_PROXY_URL empty');
-  assert(document.querySelector('.privacy-note').textContent.includes('고민은 내 기기에서만 처리'), 'privacy note local wording when proxy empty');
-  assert([...document.querySelectorAll('[data-notice-local-only]')].every((n) => n.hidden === false), 'local-only notice lines visible when proxy empty');
-  assert(appApi.aiProxyEnabled() === false, 'ai proxy disabled when AI_PROXY_URL empty');
+  const privacyNote = document.querySelector('.privacy-note');
+  assert(privacyNote.textContent === '이름·생년월일 없이 무료 1장 · 고민은 사이트에 저장하지 않습니다', 'exact one-line privacy note');
+  const privacyRow = document.querySelector('.privacy-row');
+  assert(privacyRow.children.length === 1 && privacyRow.children[0] === privacyNote, 'privacy row above deck is one line only');
+  const consentRows = document.querySelectorAll('.ai-consent-row');
+  assert(consentRows.length === 2, 'AI consent row in free and deep');
+  assert(privacyTips[0].nextElementSibling === consentRows[0] && privacyTips[1].nextElementSibling === consentRows[1], 'AI consent row sits directly under question input (not above card)');
+  const consents0 = [...document.querySelectorAll('[data-ai-consent]')];
+  assert(consents0.length === 2 && consents0.every((x) => x.type === 'checkbox' && x.checked === false), 'AI consent checkbox in both flows, unchecked by default');
+  assert(consentRows[0].querySelector('.ai-consent').textContent.trim() === 'AI 맞춤 풀이 받기 (선택)', 'AI consent label wording');
+  const aiMores = [...document.querySelectorAll('details.ai-consent-more')];
+  assert(aiMores.length === 2 && aiMores.every((d) => d.open === false), 'AI privacy details folded by default');
+  assert(aiMores.every((d) => d.querySelector('summary').textContent === '개인정보·AI 안내'), 'AI privacy summary wording');
+  const aiHonest = '선택 시 입력한 고민·주제·카드가 무료 Gemini API로 전송되며, Google 약관에 따라 제품 개선·사람 검토에 활용될 수 있습니다. 이름·연락처·민감정보는 적지 마세요. (미선택 시 기기 안 자체 풀이만 사용 · 페이지를 새로 열면 선택 해제)';
+  assert(aiMores.every((d) => d.querySelector('p').textContent === aiHonest), 'honest AI disclosure exact (folded)');
+  const cloneNoFold = document.body.cloneNode(true);
+  cloneNoFold.querySelectorAll('details,[hidden]').forEach((n) => n.remove());
+  const plainText = cloneNoFold.textContent;
+  assert(!/Gemini|머신러닝|검토자|고정 안내문/.test(plainText), 'no AI warning text visible outside folded details');
+  assert(!plainText.includes('동의해도 외부 AI로 보내지 않아요'), 'old long Gemini warning removed');
+  assert(appApi.aiProxyEnabled() === false, 'AI stays off until consent checkbox is checked');
   const todayKey = appApi.dateKey();
   const expectedDaily = appApi.dailyCardIdFor(todayKey);
   assert(expectedDaily === appApi.dailyCardIdFor(todayKey), 'daily seed deterministic');
@@ -295,11 +312,10 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert($('q-deep').value.includes('회사 일이'), 'question carried to deep');
   const noticeText = $('deep-notice').textContent;
   assert(noticeText.includes('3장 심층 풀이를 보시기 전에'), 'notice heading');
-  assert(noticeText.includes('서버로 보내지 않아요'), 'notice free local');
-  assert(noticeText.includes('고민 원문은 언제나 기기에서 처리'), 'notice local privacy');
-  assert(noticeText.includes('원문은 동의해도 외부 AI로 보내지 않아요'), 'notice no raw text');
-  assert(noticeText.includes('외부 AI로 전송하는 항목이 없습니다'), 'no external AI items');
-  assert(noticeText.includes('기기 안 풀이만 만들어요'), 'dynamic notice local');
+  assert(noticeText.includes('기기 안 자체 풀이'), 'notice local engine');
+  assert(noticeText.includes('AI 맞춤 풀이 받기'), 'notice mentions opt-in');
+  assert(noticeText.includes('한도 초과·오류 시에는 자체 풀이'), 'notice fallback');
+  assert($('deep-notice').querySelectorAll('input').length === 0, 'deep notice has no consent checkbox');
   assert($('deep-run').getAttribute('aria-describedby') === 'deep-notice', 'run button describedby single notice');
 
   /* 3) 코드: 오류 → TAROT30 해금 */
@@ -477,17 +493,32 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(d2.getElementById('shared-banner').hidden, 'shared banner can be dismissed');
   dom2.window.close();
 
-  const consents=[...document.querySelectorAll('[data-ai-consent]')]; assert(consents.length===2 && consents.every(x=>!x.checked),'default unchecked');
-  let sent=[];window.fetch=async (url,opts)=>{sent.push({url,body:JSON.parse(opts.body)});return {ok:true,text:async()=>JSON.stringify({summary:'일반 카드 참고',insight:'카드에 담긴 상징에서 오늘 확인할 현실 기준을 생각해 보세요.',action:'확인 가능한 사실을 적어요.',disclaimer:'참고용'})}};
-  // Free UI actual entry point, synthetic question, no external request.
+  const consents=[...document.querySelectorAll('[data-ai-consent]')];
+  assert(consents.length===2&&consents.every(x=>!x.checked),'consent default unchecked after full local flow');
+  assert(fetchCalls===0,'no consent: zero network requests in full flow');
+  let sent=[];window.fetch=async (url,opts)=>{sent.push({url,body:JSON.parse(opts.body),opts});return {ok:true,text:async()=>JSON.stringify({summary:'AI 맞춤 풀이 요약',insight:'입력하신 고민의 구체적인 상황을 카드 상징과 함께 읽어 오늘 확인할 기준을 정리했어요.',action:'오늘 확인할 사실 한 가지를 적어 보세요.',disclaimer:'참고용 풀이입니다.'})}};
   click($('tab-free'));click($('free-reset'));
-  const marker='SYNTHETIC_PRIVATE_ABC';$('q-free').value=marker;
+  const marker='SYNTHETIC_QUESTION_ABC';$('q-free').value=marker;
   consents[0].checked=true;consents[0].dispatchEvent(new window.Event('change',{bubbles:true}));
-  assert(consents.every(x=>x.checked),'consent sync');click($('deck-free').children[0]);await sleep(80);
-  assert(sent.length===1&&!JSON.stringify(sent[0].body).includes(marker),'consent payload sanitized');
-  assert($('result-free').textContent.includes('내 고민을 반영한 기기 내 행동'),'local personalized component kept');
-  consents[1].checked=false;consents[1].dispatchEvent(new window.Event('change',{bubbles:true}));assert(consents.every(x=>!x.checked),'revocation sync');
-  click($('free-reset'));click($('deck-free').children[0]);await sleep(30);assert(sent.length===1,'revoked no AI');
-  if(failures)process.exitCode=1;else console.log('PASS: existing v12 local DOM flow and consent UI; all requests mocked.');
+  assert(consents.every(x=>x.checked),'consent sync free -> deep');
+  click($('deck-free').children[0]);await sleep(80);
+  assert(sent.length===1,'consent on sends one AI request');
+  assert(sent[0].url==='https://tarotnote-ai-proxy.tarotnote-api.workers.dev/reading','request goes to AI proxy worker');
+  assert(sent[0].body.question===marker&&sent[0].body.mode==='free'&&sent[0].body.cards.length===1&&!!sent[0].body.topic,'real question + topic + card sent');
+  assert(sent[0].opts.credentials==='omit'&&sent[0].opts.referrerPolicy==='no-referrer','request keeps credentials omitted / no referrer');
+  assert($('result-free').textContent.includes('AI 맞춤 풀이 요약')&&$('result-free').textContent.includes('핵심 통찰'),'AI reading rendered');
+  assert($('result-free').textContent.includes('선택하신 동의에 따라 입력한 고민·주제·카드로 무료 Gemini 맞춤 풀이를 만들었어요'),'AI result shows honest note');
+  consents[1].checked=false;consents[1].dispatchEvent(new window.Event('change',{bubbles:true}));
+  assert(consents.every(x=>!x.checked),'revocation sync deep -> free');
+  click($('free-reset'));
+  sent=[];click($('deck-free').children[0]);await sleep(30);
+  assert(sent.length===0,'revoked consent sends no AI request');
+  assert($('result-free').textContent.includes('오늘의 관점')&&$('result-free').textContent.includes('이 기기 안에서만'),'revoked result uses local engine');
+  consents[0].checked=true;consents[0].dispatchEvent(new window.Event('change',{bubbles:true}));
+  window.fetch=async()=>({ok:false,status:429,text:async()=>JSON.stringify({error:'quota_exceeded',fallback:true})});
+  click($('free-reset'));$('q-free').value=marker;click($('deck-free').children[0]);await sleep(80);
+  assert($('result-free').textContent.includes('오늘의 관점'),'AI failure falls back to local engine result');
+  assert($('result-free').textContent.includes('지금은 무료 AI 맞춤 풀이가 잠시 어려워'),'fallback badge shown');
+  if(failures)process.exitCode=1;else console.log('PASS: v14 clean first screen + consent-gated question+topic+card AI request, local fallback, consent sync/revocation; all requests mocked.');
   dom.window.close();
 })().catch(e=>{console.error(e);process.exitCode=1;});

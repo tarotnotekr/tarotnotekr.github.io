@@ -1,8 +1,13 @@
-/* TarotNote v14: 기본은 기기 안 자체 풀이. 'AI 맞춤 풀이 받기'를 선택한 페이지만
-   입력한 고민·주제·카드를 무료 Gemini 중계 Worker로 보내 맞춤 풀이를 받는다. */
+/* TarotNote v16: 기본은 기기 안 자체 풀이. 'AI 맞춤 풀이 받기'를 선택한 페이지만
+   입력한 고민·주제·카드를 무료 Gemini 중계 Worker로 보내 맞춤 풀이를 받는다.
+   v16: 네트워크 오류·5xx·JSON 파싱 실패·타임아웃 같은 일시 오류는 짧게 기다렸다가 1회만 자동 재시도한다.
+   429(한도 초과)·400/403(요청 오류)·동의 해제·안전 가드 대상은 재시도하지 않는다. */
 (function(global){
 'use strict';
 var consent=false, pending=new Set(), generation=0;
+var RETRY_DELAY_MS=1200;
+var MAX_ATTEMPTS=2;
+var ATTEMPT_TIMEOUT_MS=28000;
 function E(){return global.TarotEngine;}
 function getConsent(){return consent;}
 function setConsent(value){consent=value===true; if(!consent){generation++; pending.forEach(function(c){c.abort();});pending.clear();}return consent;}
@@ -57,30 +62,96 @@ function defaultModel(){return '';}
     return { summary: summary, insight: insight, action: action, deepSections: out, disclaimer: disclaimer };
   }
 
-function fallback(reason){return {reading:null,source:'local',provider:'local',fallback:true,fallbackReason:reason||'local_only'};}
+function fallback(reason){return {reading:null,source:'local',provider:'local',fallback:true,fallbackReason:reason||'local_only',attempts:0,retried:false};}
 function safeTopic(t){var allowed=E().TOPICS_FREE.concat(E().TOPICS_DEEP);return allowed.indexOf(t)>=0?t:'오늘';}
 function safeQuestion(q){return typeof q==='string'?q.trim().slice(0,500):'';}
 function safeCard(c,i,mode){var d=c&&E().getCard(c.id);if(!d)throw Error('invalid_card');return {id:d.id,nameKo:d.name_ko,nameEn:d.name_en,reversed:false,positionLabel:mode==='free'?'오늘의 한 장':E().SLOT_LABELS[E().SLOTS[i]]||''};}
-async function ask(mode,topic,cards,question){
+function retryDelay(opts){
+  if(opts&&typeof opts.retryDelayMs==='number')return Math.max(0,opts.retryDelayMs);
+  var c=global.TAROTNOTE_CONFIG||{};
+  if(typeof c.AI_RETRY_DELAY_MS==='number')return Math.max(0,c.AI_RETRY_DELAY_MS);
+  return RETRY_DELAY_MS;
+}
+function sleep(ms){return new Promise(function(resolve){setTimeout(resolve,ms);});}
+function safetyBlocked(q){
+  try{
+    var e=E();
+    return !!(e&&typeof e.detectSafety==='function'&&e.detectSafety(q).active);
+  }catch(err){return false;}
+}
+
+/* 응답 하나를 판정한다: 성공한 풀이 / 재시도할 일시 오류 / 재시도하면 안 되는 오류 */
+function classifyResponse(mode,result,text){
+  var obj=null,parsed=true;
+  try{obj=JSON.parse(text);}catch(e){parsed=false;}
+  var status=typeof result.status==='number'?result.status:(result.ok?200:0);
+  if(status===429)return {retryable:false,reason:(obj&&obj.error)||'quota_exceeded'};
+  if(!result.ok){
+    var reason=(obj&&obj.error)||'proxy_unavailable';
+    var retryable=status>=500||status===408;
+    return {retryable:retryable,reason:reason};
+  }
+  if(!parsed||!obj||typeof obj!=='object')return {retryable:true,reason:'invalid_response'};
+  if(obj.fallback||obj.error){
+    var err=obj.error||'proxy_unavailable';
+    var noRetry=err==='quota_exceeded'||err==='invalid_request'||err==='forbidden_origin';
+    return {retryable:!noRetry,reason:err};
+  }
+  var reading=mode==='free'?sanitizeFreeReading(obj):sanitizeDeepReading(obj);
+  if(!reading)return {retryable:true,reason:'invalid_response'};
+  return {reading:reading,retryable:false,reason:''};
+}
+
+async function attemptOnce(mode,token,payload,timeoutMs){
+  var controller=new AbortController(),timer=setTimeout(function(){controller.abort();},timeoutMs||ATTEMPT_TIMEOUT_MS);
+  pending.add(controller);
+  try{
+    if(!proxyEnabled()||generation!==token)return {retryable:false,reason:'consent_revoked'};
+    var result=await global.fetch(proxyEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+    var text=await result.text();
+    if(!proxyEnabled()||generation!==token)return {retryable:false,reason:'consent_revoked'};
+    return classifyResponse(mode,result,text);
+  }catch(e){
+    if(!proxyEnabled()||generation!==token)return {retryable:false,reason:'consent_revoked'};
+    var aborted=e&&(e.name==='AbortError'||/abort/i.test(String(e.message||'')));
+    // 네트워크 오류·타임아웃은 일시 오류로 보고 1회 재시도한다.
+    return {retryable:true,reason:aborted?'timeout':'proxy_unavailable'};
+  }finally{clearTimeout(timer);pending.delete(controller);}
+}
+
+async function ask(mode,topic,cards,question,opts){
+ opts=opts||{};
  var q=safeQuestion(question);
  if(!proxyEnabled())return fallback('consent_required');
  if(!q)return fallback('empty_question');
+ // 안전 가드: 응급·위기 표현이 있으면 AI로 보내지 않는다.
+ if(safetyBlocked(q))return fallback('safety_guard');
  if(!Array.isArray(cards)||cards.length!==(mode==='free'?1:3))return fallback('invalid_card');
  var payload;try{payload={mode:mode,topic:safeTopic(topic),question:q,cards:cards.map(function(c,i){return safeCard(c,i,mode);})};}catch(e){return fallback('invalid_card');}
- var controller=new AbortController(), token=generation, timer=setTimeout(function(){controller.abort();},28000);
- pending.add(controller);
- try{
-  if(!proxyEnabled())return fallback('consent_required');
-  var result=await global.fetch(proxyEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+ var token=generation;
+ var delayMs=retryDelay(opts);
+ var maxAttempts=(opts.retries===0)?1:MAX_ATTEMPTS;
+ var attempts=0,lastReason='proxy_unavailable',out=null;
+ for(var i=0;i<maxAttempts;i++){
   if(!proxyEnabled()||generation!==token)return fallback('consent_revoked');
-  var obj=JSON.parse(await result.text());if(!proxyEnabled()||generation!==token)return fallback('consent_revoked');
-  if(!result.ok||!obj||obj.fallback||obj.error)return fallback((obj&&obj.error)||'proxy_unavailable');
-  var reading=mode==='free'?sanitizeFreeReading(obj):sanitizeDeepReading(obj);
-  return reading?{reading:reading,source:'ai',provider:'worker',fallback:false}:fallback('invalid_response');
- }catch(e){return fallback('proxy_unavailable');}finally{clearTimeout(timer);pending.delete(controller);}
+  if(i>0){
+   if(typeof opts.onRetry==='function'){try{opts.onRetry(i);}catch(e){}}
+   await sleep(delayMs);
+   if(!proxyEnabled()||generation!==token)return fallback('consent_revoked');
+  }
+  attempts++;
+  out=await attemptOnce(mode,token,payload,opts.timeoutMs);
+  if(out&&out.reading)return {reading:out.reading,source:'ai',provider:'worker',fallback:false,fallbackReason:'',attempts:attempts,retried:i>0};
+  lastReason=(out&&out.reason)||'proxy_unavailable';
+  if(!out||!out.retryable)break;
+ }
+ var res=fallback(lastReason);
+ res.attempts=attempts;
+ res.retried=attempts>1;
+ return res;
 }
-function requestFree(card,question,topic){return ask('free',topic,[card],question);}
-function requestDeepViaProxy(input){return ask('deep',input.topic,input.cards,input.question);}
+function requestFree(card,question,topic,opts){return ask('free',topic,[card],question,opts);}
+function requestDeepViaProxy(input,opts){return ask('deep',input.topic,input.cards,input.question,opts);}
 function requestDeep(input){var r=E().localDeep(input);r.provider='local';return Promise.resolve(r);}
 function requestFollowup(input,firstReading,question){var r=E().localFollowup(input,firstReading,question);r.provider='local';return Promise.resolve(r);}
 global.TarotAI={getConsent:getConsent,setConsent:setConsent,proxyEndpoint:proxyEndpoint,proxyEnabled:proxyEnabled,resolve:resolve,getSettings:getSettings,saveSettings:saveSettings,clearSettings:clearSettings,providerLabel:providerLabel,defaultModel:defaultModel,sanitizeFreeReading:sanitizeFreeReading,sanitizeDeepReading:sanitizeDeepReading,requestFree:requestFree,requestDeepViaProxy:requestDeepViaProxy,requestDeep:requestDeep,requestFollowup:requestFollowup};

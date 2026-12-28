@@ -26,14 +26,16 @@
     mode: 'free',
     free: {
       topic: E.TOPICS_FREE[0], card: null, shuffled: [],
-      loading: false, aiReading: null, aiFallback: false, aiFallbackReason: '', requestId: 0
+      loading: false, retrying: false, aiReading: null, aiFallback: false, aiFallbackReason: '', requestId: 0,
+      safety: null
     },
     deep: {
       topic: E.TOPICS_DEEP[0], picks: [], shuffled: [],
       reading: null, input: null, sampleKey: null, source: null, provider: null,
       fallback: false, fallbackReason: '', loading: false,
       aiReading: null, aiFollowups: null, aiFallback: false, requestId: 0,
-      followupUsed: false, followupLoading: false, followupResult: null
+      followupUsed: false, followupLoading: false, followupResult: null,
+      safety: null
     },
     pass: null,
     journal: [],
@@ -255,10 +257,20 @@
     state.free.aiReading = null;
     state.free.aiFallback = false;
     state.free.aiFallbackReason = '';
+    state.free.retrying = false;
+    state.free.safety = null;
     renderDeckFree();
     $('free-reset').hidden = false;
 
     var question = $('q-free').value.trim();
+    // v16 안전 가드: 응급·위기 표현이 있으면 카드 풀이·AI 호출 없이 안전 안내를 먼저 보여 준다.
+    var guard = question && E.detectSafety ? E.detectSafety(question) : null;
+    if (guard && guard.active) {
+      state.free.safety = guard;
+      renderFreeResult();
+      scrollToEl($('result-free'));
+      return;
+    }
     if (AI.proxyEnabled() && question) {
       startFreeAi(question);
       return;
@@ -272,12 +284,20 @@
     var card = state.free.card;
     if (!card) return;
     state.free.loading = true;
+    state.free.retrying = false;
     var reqId = ++state.free.requestId;
     renderFreeLoading();
     scrollToEl($('free-picked'));
-    AI.requestFree(card, question, state.free.topic).then(function (res) {
+    AI.requestFree(card, question, state.free.topic, {
+      onRetry: function () {
+        if (reqId !== state.free.requestId || !state.free.loading) return;
+        state.free.retrying = true;
+        renderFreeLoading();
+      }
+    }).then(function (res) {
       if (reqId !== state.free.requestId || !state.free.card) return;
       state.free.loading = false;
+      state.free.retrying = false;
       if (res && res.source === 'ai' && res.reading) {
         state.free.aiReading = res.reading;
         state.free.aiFallback = false;
@@ -297,10 +317,12 @@
   function resetFree() {
     state.free.requestId++;
     state.free.loading = false;
+    state.free.retrying = false;
     state.free.card = null;
     state.free.aiReading = null;
     state.free.aiFallback = false;
     state.free.aiFallbackReason = '';
+    state.free.safety = null;
     state.free.shuffled = shuffle(CARDS.map(function (c) { return c.id; }));
     $('free-reset').hidden = true;
     $('free-picked').hidden = true;
@@ -313,6 +335,8 @@
   function recordFree() {
     var card = state.free.card;
     if (!card) return;
+    // 안전 안내를 보여 준 경우에는 타로 풀이 기록·집계를 남기지 않는다.
+    if (state.free.safety && state.free.safety.active) return;
     // Only after the actual result has rendered: no question or card sent.
     if (window.TarotMetrics) window.TarotMetrics.completeFree();
     var question = $('q-free').value.trim();
@@ -357,8 +381,58 @@
     var box = el('div', 'ai-loading');
     box.setAttribute('role', 'status');
     box.appendChild(el('span', 'ai-loading-orn', '✦'));
-    box.appendChild(el('span', '', '카드를 읽으며 사연을 살펴보는 중이에요...'));
+    box.appendChild(el('span', '', state.free.retrying
+      ? '잠시 연결이 불안정했어요. 한 번 더 시도하는 중이에요...'
+      : '카드를 읽으며 사연을 살펴보는 중이에요...'));
     out.appendChild(box);
+  }
+
+  /* ── v16 안전 가드 화면 (응급 건강·정서적 위기) ── */
+  function safetyCallLink(href, num, desc) {
+    var a = el('a', 'safety-call');
+    a.setAttribute('href', href);
+    a.appendChild(el('b', '', num));
+    a.appendChild(el('span', '', desc));
+    return a;
+  }
+
+  function buildSafetyGuard(guard, scope) {
+    var box = el('article', 'safety-guard');
+    box.setAttribute('role', 'alert');
+    box.setAttribute('data-safety-scope', scope);
+    box.setAttribute('data-safety-level', (guard && guard.level) || '');
+    box.appendChild(el('p', 'safety-kicker', '안전 안내'));
+    box.appendChild(el('h2', 'safety-title', '지금은 카드보다 사람이 먼저예요.'));
+    box.appendChild(el('p', 'safety-lead', '적어 주신 고민에서 바로 도움이 필요한 신호가 보여서, 타로 풀이 대신 안전 안내를 먼저 드려요. 혼자 견디지 않아도 괜찮아요.'));
+
+    if (guard && guard.emergency) {
+      var em = el('section', 'safety-block is-emergency');
+      em.appendChild(el('h3', 'safety-block-title', '지금 몸이 위험할 수 있어요'));
+      em.appendChild(el('p', '', '가슴 통증·호흡 곤란·피를 토하는 증상·의식이 흐려지는 상황은 바로 진료가 필요한 응급 증상이에요. 주변에 사람이 있다면 먼저 알리고, 119 또는 가까운 응급실·의료진에게 즉시 연락해 주세요.'));
+      var emRow = el('div', 'safety-calls');
+      emRow.appendChild(safetyCallLink('tel:119', '119', '응급 신고 · 구급 상담'));
+      em.appendChild(emRow);
+      box.appendChild(em);
+    }
+    if (guard && guard.crisis) {
+      var cr = el('section', 'safety-block is-crisis');
+      cr.appendChild(el('h3', 'safety-block-title', '지금 많이 힘드시다면'));
+      cr.appendChild(el('p', '', '혼자 견디지 않아도 돼요. 아래 번호는 24시간 무료로 연결되는 상담 전화예요. 가까운 신뢰할 수 있는 사람에게 지금 이 마음을 말해 주세요.'));
+      var crRow = el('div', 'safety-calls');
+      crRow.appendChild(safetyCallLink('tel:109', '109', '자살예방 상담전화 · 24시간'));
+      crRow.appendChild(safetyCallLink('tel:15770199', '1577-0199', '정신건강 상담전화 · 24시간'));
+      crRow.appendChild(safetyCallLink('tel:112', '112', '경찰 · 즉각 위험할 때'));
+      crRow.appendChild(safetyCallLink('tel:119', '119', '구급 · 응급일 때'));
+      cr.appendChild(crRow);
+      box.appendChild(cr);
+    }
+
+    box.appendChild(el('p', 'safety-fine', '이 안내는 타로 풀이가 아니라 안전을 위한 안내예요. 몸과 마음이 조금 가라앉으면 그때 다시 카드를 봐도 괜찮아요.'));
+    var editBtn = el('button', 'btn ghost small safety-edit', '적은 내용 고치기');
+    editBtn.type = 'button';
+    editBtn.setAttribute('data-safety-edit', scope);
+    box.appendChild(editBtn);
+    return box;
   }
 
   function renderFreeResult() {
@@ -367,6 +441,17 @@
     var question = $('q-free').value.trim();
     var topic = state.free.topic;
     var ai = state.free.aiReading;
+
+    // v16 안전 가드: 카드 풀이 대신 안전 안내만 보여 준다.
+    if (state.free.safety && state.free.safety.active) {
+      var revealWrap = $('free-picked');
+      revealWrap.hidden = true;
+      revealWrap.innerHTML = '';
+      var safetyOut = $('result-free');
+      safetyOut.innerHTML = '';
+      safetyOut.appendChild(buildSafetyGuard(state.free.safety, 'free'));
+      return;
+    }
 
     renderFreeReveal(card, topic);
 
@@ -589,6 +674,7 @@
     state.deep.followupLoading = false;
     state.deep.followupResult = null;
     state.deep.loading = false;
+    state.deep.safety = null;
     $('deep-reset').hidden = true;
     $('result-deep').innerHTML = '';
     setStatus('deep-status', '', '');
@@ -604,6 +690,33 @@
       $('q-deep').focus();
       return;
     }
+    // v16 안전 가드: 응급·위기 표현이 있으면 AI 호출·카드 풀이 없이 안전 안내를 먼저 보여 준다.
+    var guard = E.detectSafety ? E.detectSafety(q) : null;
+    if (guard && guard.active) {
+      state.deep.requestId++;
+      state.deep.loading = false;
+      state.deep.safety = guard;
+      state.deep.reading = null;
+      state.deep.aiReading = null;
+      state.deep.aiFollowups = null;
+      state.deep.input = null;
+      state.deep.source = null;
+      state.deep.provider = null;
+      state.deep.aiFallback = false;
+      state.deep.fallback = false;
+      state.deep.fallbackReason = '';
+      state.deep.followupUsed = false;
+      state.deep.followupLoading = false;
+      state.deep.followupResult = null;
+      setStatus('deep-status', '', '');
+      updateDeepRunButton();
+      renderDeckDeep();
+      renderDeepSlots();
+      renderDeepResult();
+      scrollToEl($('result-deep'));
+      return;
+    }
+    state.deep.safety = null;
     if (!passActive()) { renderDeepAccess(); return; }
     if (state.deep.picks.length !== 3) return;
 
@@ -628,7 +741,11 @@
       updateDeepRunButton();
       renderDeckDeep();
       renderDeepSlots();
-      AI.requestDeepViaProxy(input).then(function (res) {
+      AI.requestDeepViaProxy(input, {
+        onRetry: function () {
+          setStatus('deep-status', '잠시 연결이 불안정했어요. 한 번 더 시도하는 중이에요...', 'loading');
+        }
+      }).then(function (res) {
         if (reqId !== state.deep.requestId || !state.deep.loading) return;
         state.deep.loading = false;
         if (res && res.source === 'ai' && res.reading) {
@@ -712,7 +829,13 @@
     var out = $('result-deep');
     var r = state.deep.reading;
     var ar = state.deep.aiReading;
-    if (!r && !ar) { out.innerHTML = ''; return; }
+    if (!r && !ar) {
+      out.innerHTML = '';
+      if (state.deep.safety && state.deep.safety.active) {
+        out.appendChild(buildSafetyGuard(state.deep.safety, 'deep'));
+      }
+      return;
+    }
     out.innerHTML = '';
 
     var card = el('article', 'reading-card');
@@ -1016,6 +1139,7 @@
   /* ── AI 맞춤 풀이 동의(페이지 새로고침 시 기본 해제) ── */
   function syncConsentUI() {
     document.querySelectorAll('[data-ai-consent]').forEach(function (n) { n.checked = AI.getConsent(); });
+    document.querySelectorAll('.ai-consent-card').forEach(function (card) { card.classList.toggle('is-checked', AI.getConsent()); });
   }
 
   function initConsent() {
@@ -1858,6 +1982,20 @@
           btn.textContent = '한 번 더 누르면 전체 삭제';
           if (clearTimer) clearTimeout(clearTimer);
           clearTimer = setTimeout(resetClearConfirm, 4000);
+        }
+        return;
+      }
+      var sEdit = t.closest('[data-safety-edit]');
+      if (sEdit) {
+        var sScope = sEdit.getAttribute('data-safety-edit');
+        if (sScope === 'deep') {
+          resetDeep();
+          scrollToEl($('q-deep'));
+          try { $('q-deep').focus(); } catch (err2) {}
+        } else {
+          resetFree();
+          scrollToEl($('q-free'));
+          try { $('q-free').focus(); } catch (err3) {}
         }
         return;
       }

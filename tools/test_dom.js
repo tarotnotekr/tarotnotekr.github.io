@@ -173,10 +173,12 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(privacyRow.children.length === 1 && privacyRow.children[0] === privacyNote, 'privacy row above deck is one line only');
   const consentRows = document.querySelectorAll('.ai-consent-row');
   assert(consentRows.length === 2, 'AI consent row in free and deep');
-  assert(privacyTips[0].nextElementSibling === consentRows[0] && privacyTips[1].nextElementSibling === consentRows[1], 'AI consent row sits directly under question input (not above card)');
+  assert(privacyTips[0].nextElementSibling === consentRows[0] && privacyTips[1].nextElementSibling === consentRows[1], 'AI consent card sits directly under question input');
+  assert([...consentRows].every((r) => r.classList.contains('ai-consent-card')), 'AI consent is a highlighted gold card (v16)');
   const consents0 = [...document.querySelectorAll('[data-ai-consent]')];
   assert(consents0.length === 2 && consents0.every((x) => x.type === 'checkbox' && x.checked === false), 'AI consent checkbox in both flows, unchecked by default');
-  assert(consentRows[0].querySelector('.ai-consent').textContent.trim() === 'AI 맞춤 풀이 받기 (선택)', 'AI consent label wording');
+  assert([...consentRows].every((r) => r.querySelector('.ai-consent').textContent.trim() === '✨ 무료 AI로 내 고민 정확히 풀이하기 (추천 · 무료)'), 'AI consent label wording (v16)');
+  assert([...consentRows].every((r) => r.querySelector('.ai-consent-sub').textContent.trim() === '체크 시 고민 내용이 Gemini AI에 전달돼 맞춤 풀이를 받아요 (미체크 시 기기 안 기본 풀이)'), 'AI consent sub line wording (v16)');
   const aiMores = [...document.querySelectorAll('details.ai-consent-more')];
   assert(aiMores.length === 2 && aiMores.every((d) => d.open === false), 'AI privacy details folded by default');
   assert(aiMores.every((d) => d.querySelector('summary').textContent === '개인정보·AI 안내'), 'AI privacy summary wording');
@@ -185,7 +187,8 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   const cloneNoFold = document.body.cloneNode(true);
   cloneNoFold.querySelectorAll('details,[hidden]').forEach((n) => n.remove());
   const plainText = cloneNoFold.textContent;
-  assert(!/Gemini|머신러닝|검토자|고정 안내문/.test(plainText), 'no AI warning text visible outside folded details');
+  assert(!/머신러닝|검토자|고정 안내문/.test(plainText), 'long AI warning text stays folded');
+  assert(plainText.includes('무료 AI로 내 고민 정확히 풀이하기') && plainText.includes('체크 시 고민 내용이 Gemini AI에 전달돼'), 'v16 consent card copy is visible (not folded)');
   assert(!plainText.includes('동의해도 외부 AI로 보내지 않아요'), 'old long Gemini warning removed');
   assert(appApi.aiProxyEnabled() === false, 'AI stays off until consent checkbox is checked');
   const todayKey = appApi.dateKey();
@@ -313,7 +316,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   const noticeText = $('deep-notice').textContent;
   assert(noticeText.includes('3장 심층 풀이를 보시기 전에'), 'notice heading');
   assert(noticeText.includes('기기 안 자체 풀이'), 'notice local engine');
-  assert(noticeText.includes('AI 맞춤 풀이 받기'), 'notice mentions opt-in');
+  assert(noticeText.includes('무료 AI로 내 고민 정확히 풀이하기'), 'notice mentions opt-in');
   assert(noticeText.includes('한도 초과·오류 시에는 자체 풀이'), 'notice fallback');
   assert($('deep-notice').querySelectorAll('input').length === 0, 'deep notice has no consent checkbox');
   assert($('deep-run').getAttribute('aria-describedby') === 'deep-notice', 'run button describedby single notice');
@@ -417,6 +420,24 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert($('deep-picked').hidden === true, 'picked row hidden after reset');
   assert(!$('followup-input'), 'no leftover followup');
 
+  /* 7-b) v16 안전 가드(심층): 위기 표현이면 AI·타로 풀이 없이 안전 안내 */
+  const deck2 = $('deck-deep');
+  click(deck2.children[1]);
+  click(deck2.children[4]);
+  click(deck2.children[7]);
+  $('q-deep').value = '요즘 너무 힘들어서 죽고 싶어요';
+  click($('deep-run'));
+  await sleep(30);
+  assert(!!rd.querySelector('.safety-guard'), 'deep safety guard rendered');
+  assert(rd.textContent.includes('지금은 카드보다 사람이 먼저예요'), 'deep safety guard title');
+  assert(rd.textContent.includes('109') && rd.textContent.includes('1577-0199') && rd.textContent.includes('112') && rd.textContent.includes('119'), 'deep safety guard shows 109/1577-0199/112/119');
+  assert(!rd.querySelector('.reading-card') && !rd.textContent.includes('지금 반복되는 패턴'), 'deep safety guard replaces tarot reading');
+  assert(fetchCalls === 0, 'deep safety guard sends no network request');
+  click(rd.querySelector('[data-safety-edit="deep"]'));
+  await sleep(10);
+  assert(rd.innerHTML === '' && $('deep-picked').hidden === true, 'safety edit resets deep picks and result');
+  assert($('q-deep').value === '요즘 너무 힘들어서 죽고 싶어요', 'safety edit keeps question text for editing');
+
   /* 8) Legacy direct AI settings deliberately unavailable */
   assert(!$('ai-settings'),'legacy direct AI controls unavailable');
   assert(window.TarotAI.resolve().mode==='local','legacy settings cannot enable external AI');
@@ -515,10 +536,44 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(sent.length===0,'revoked consent sends no AI request');
   assert($('result-free').textContent.includes('오늘의 관점')&&$('result-free').textContent.includes('이 기기 안에서만'),'revoked result uses local engine');
   consents[0].checked=true;consents[0].dispatchEvent(new window.Event('change',{bubbles:true}));
+  assert([...document.querySelectorAll('.ai-consent-card')].every((c) => c.classList.contains('is-checked')), 'consent card highlights when checked');
   window.fetch=async()=>({ok:false,status:429,text:async()=>JSON.stringify({error:'quota_exceeded',fallback:true})});
+  let calls429=0;const baseFetch429=window.fetch;window.fetch=async(...a)=>{calls429++;return baseFetch429(...a);};
   click($('free-reset'));$('q-free').value=marker;click($('deck-free').children[0]);await sleep(80);
   assert($('result-free').textContent.includes('오늘의 관점'),'AI failure falls back to local engine result');
   assert($('result-free').textContent.includes('지금은 무료 AI 맞춤 풀이가 잠시 어려워'),'fallback badge shown');
-  if(failures)process.exitCode=1;else console.log('PASS: v14 clean first screen + consent-gated question+topic+card AI request, local fallback, consent sync/revocation; all requests mocked.');
+  assert(calls429===1,'429 quota error is not retried');
+
+  /* 13) v16 안전 가드(무료): AI ON이어도 응급·위기 표현에는 요청 0건 + 안전 안내 */
+  window.TAROTNOTE_CONFIG.AI_RETRY_DELAY_MS=15;
+  let safetyCalls=0;window.fetch=async(...a)=>{safetyCalls++;return {ok:true,text:async()=>JSON.stringify({summary:'AI 맞춤 풀이 요약',insight:'입력하신 고민의 구체적인 상황을 카드 상징과 함께 읽어 오늘 확인할 기준을 정리했어요.',action:'오늘 확인할 사실 한 가지를 적어 보세요.',disclaimer:'참고용 풀이입니다.'})};};
+  const beforeJournal=journalStore().length;
+  click($('free-reset'));$('q-free').value='갑자기 가슴이 너무 아파요';click($('deck-free').children[0]);await sleep(60);
+  assert(!!$('result-free').querySelector('.safety-guard'),'free emergency safety guard rendered');
+  assert($('result-free').textContent.includes('119')&&$('result-free').textContent.includes('응급실'),'emergency guard shows 119/ER guidance');
+  assert(!$('result-free').querySelector('.reading-card')&&$('free-picked').hidden,'emergency guard hides tarot card reading');
+  assert(safetyCalls===0,'emergency guard sends no AI request even with consent on');
+  assert(journalStore().length===beforeJournal,'emergency guard adds no journal entry');
+  click($('free-reset'));$('q-free').value='죽고 싶을 만큼 힘들어요';click($('deck-free').children[1]);await sleep(30);
+  assert(!!$('result-free').querySelector('.safety-guard')&&$('result-free').textContent.includes('109')&&$('result-free').textContent.includes('1577-0199'),'crisis guard shows 109 and 1577-0199');
+  assert(safetyCalls===0,'crisis guard sends no AI request even with consent on');
+  click($('result-free').querySelector('[data-safety-edit="free"]'));
+  assert($('result-free').innerHTML===''&&$('free-picked').hidden&&$('q-free').value==='죽고 싶을 만큼 힘들어요','free safety edit resets result and keeps question');
+  click($('free-reset'));$('q-free').value='요즘 잠이 안 오고 피곤해요';click($('deck-free').children[2]);await sleep(80);
+  assert(!$('result-free').querySelector('.safety-guard')&&$('result-free').textContent.includes('AI 맞춤 풀이 요약'),'normal health worry passes to normal AI reading');
+  assert(safetyCalls===1,'normal health worry sends one AI request');
+
+  /* 14) v16 AI 자동 재시도 1회: 5xx 1번 뒤 성공 */
+  let retryCalls=0;window.fetch=async()=>{retryCalls++;if(retryCalls===1)return {ok:false,status:502,text:async()=>JSON.stringify({error:'upstream_error',fallback:true})};return {ok:true,text:async()=>JSON.stringify({summary:'재시도 성공 풀이',insight:'첫 시도가 잠시 실패해서 한 번 더 시도해 맞춤 풀이를 받았어요. 카드 상징과 함께 기준을 정리해 보세요.',action:'오늘 확인할 사실 한 가지를 적어 보세요.',disclaimer:'참고용 풀이입니다.'})};};
+  click($('free-reset'));$('q-free').value=marker;click($('deck-free').children[0]);await sleep(160);
+  assert(retryCalls===2,'5xx transient error retried exactly once');
+  assert($('result-free').textContent.includes('재시도 성공 풀이'),'AI reading shown after retry success');
+  assert(!$('result-free').querySelector('.ai-fallback-badge'),'no fallback badge after retry success');
+  /* 2번 모두 실패하면 폴백(재시도 1회뿐) */
+  let failCalls=0;window.fetch=async()=>{failCalls++;return {ok:false,status:503,text:async()=>JSON.stringify({error:'upstream_error',fallback:true})};};
+  click($('free-reset'));$('q-free').value=marker;click($('deck-free').children[0]);await sleep(160);
+  assert(failCalls===2,'two transient failures stop after one retry');
+  assert($('result-free').textContent.includes('지금은 무료 AI 맞춤 풀이가 잠시 어려워')&&$('result-free').textContent.includes('오늘의 관점'),'fallback shown after retry exhausted');
+  if(failures)process.exitCode=1;else console.log('PASS: v16 consent card + safety guard + AI retry + consent-gated question+topic+card AI request, local fallback, consent sync/revocation; all requests mocked.');
   dom.window.close();
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -32,6 +32,40 @@
     /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
   ];
 
+  /* ══ v16 안전 가드: 응급 건강·정서적 위기 표현 감지 ══
+     질문에 이런 표현이 보이면 AI 호출과 타로 풀이를 멈추고 즉시 안전 안내(119·109)를 보여 준다.
+     '가슴이 답답', '숨이 막혀', '잠이 안 와', '두통' 같은 일반 건강 고민은 여기 걸리지 않는다. */
+  var SAFETY_EMERGENCY_PATTERNS = [
+    /가슴이\s*(?:너무|많이|몹시|자꾸|계속)?\s*아(?:파|프|픈)|가슴\s*(?:통증|이\s*쥐|을\s*쥐)|흉통/,
+    /숨이\s*안\s*(?:쉬|쉬어|쉬어요|와)|숨을\s*(?:못\s*)?(?:쉬|쉴)|숨이\s*못\s*쉬|호흡\s*곤란|호흡이\s*힘들/,
+    /피(?:를|가)?\s*(?:토|뱉)|토혈|각혈|피를\s*흘(?:리|려)|출혈이\s*심|심한\s*출혈/,
+    /의식(?:이|을)?\s*(?:없|잃|흐|혼미|불명|저하)|쓰러(?:졌|져|짐)|경련|마비\s*(?:가|증|돼)|한쪽\s*(?:팔|다리|얼굴)이?\s*(?:안\s*움직|마비|저리)|말이\s*안\s*(?:되|나오)|뇌졸중|심근경색|심장\s*마비|호흡\s*정지/,
+    /응급|구급차|119|약을\s*(?:많이|과다|한꺼번에|너무\s*많이)\s*(?:먹|삼켰)|과다\s*복용|죽을\s*만큼\s*아파|숨이\s*멎/
+  ];
+  var SAFETY_CRISIS_PATTERNS = [
+    /죽고\s*싶|죽어\s*버리고\s*싶|죽어버릴|살고\s*싶지\s*않|살기\s*싫|삶을\s*끝내|목숨을\s*(?:끊|버|포기)|스스로\s*목숨/,
+    /자해|자살|극단적\s*(?:선택|결정)|유서|투신|번개탄|손목\s*(?:을\s*)?(?:긋|그어|자르)|몸을\s*해치|스스로를?\s*해치|약을\s*(?:먹고\s*)?죽/,
+    /사라지고\s*싶|없어지고\s*싶|내가\s*없어지면|태어나지\s*않았으면|죽는\s*게\s*나을|죽어야\s*할\s*것\s*같|더\s*이상\s*살(?:고\s*싶지|아야\s*할\s*이유)/,
+    /(?:end\s+my\s+life|kill\s+myself|self[- ]?harm|suicid)/i
+  ];
+  function detectSafety(question) {
+    var q = String(question || '').replace(/\s+/g, ' ').trim();
+    if (!q) return { active: false, emergency: false, crisis: false, level: null, matched: [] };
+    var emergency = false, crisis = false, matched = [];
+    for (var i = 0; i < SAFETY_EMERGENCY_PATTERNS.length; i++) {
+      if (SAFETY_EMERGENCY_PATTERNS[i].test(q)) { emergency = true; matched.push('emergency'); break; }
+    }
+    for (var j = 0; j < SAFETY_CRISIS_PATTERNS.length; j++) {
+      if (SAFETY_CRISIS_PATTERNS[j].test(q)) { crisis = true; matched.push('crisis'); break; }
+    }
+    var active = emergency || crisis;
+    return {
+      active: active, emergency: emergency, crisis: crisis,
+      level: active ? (emergency && crisis ? 'both' : crisis ? 'crisis' : 'emergency') : null,
+      matched: matched
+    };
+  }
+
   var DEEP_SCHEMA = {
     type: 'object',
     additionalProperties: false,
@@ -178,10 +212,19 @@
 
   function extractKeywords(text) {
     var q = String(text || '');
+    // v16: '3일째', '매일', '일주일' 같은 낱말 속 '일'이 키워드('일')로 잘못 잡히지 않게 자리를 비워 둔다(길이는 유지해 위치가 어긋나지 않게).
+    var scan = q.replace(/\d+\s*일(째)?/g, function (m) { return new Array(m.length + 1).join(' '); })
+      .replace(/매일|일주일|생일|일단|일기|일상|일요일|월급일|입사일|퇴사일|약속일/g, function (m) { return new Array(m.length + 1).join(' '); });
     var found = [];
     KEYWORDS.forEach(function (kw) {
-      var pos = q.indexOf(kw);
-      if (pos >= 0) found.push({ kw: kw, pos: pos });
+      var pos = scan.indexOf(kw);
+      if (pos < 0) return;
+      if (kw === '일') {
+        var m = scan.match(/(^|[^0-9가-힣])(일(?!째|[기단상정주]))/);
+        if (!m) return;
+        pos = m.index + m[1].length;
+      }
+      found.push({ kw: kw, pos: pos });
     });
     found.sort(function (a, b) { return a.pos - b.pos; });
     var out = [];
@@ -265,6 +308,8 @@
   };
   var TENDENCY_LABEL = { positive: '긍정', caution: '신중', turn: '전환' };
   var CLASSIFY_THRESHOLD = 2.5;
+  // v16: 부모·가족을 가리키는 낱말. ('직장인' 속 '장인' 같은 우연한 글자까지 잡지 않게 장인은 뒤에 오는 말을 가린다)
+  var FAMILY_WORD_RX = /부모님|부모|아버지|어머니|엄마|아빠|장인(?:어른|님|집|과|네|에게|한테|이|은|는|도|와|\s|,|\.|$)|장모|시부모|시댁|처가|형제|자매|언니|오빠|누나|동생|친척|가족|명절|추석|설날|제사/;
 
   var BUCKETS = [
     {
@@ -473,11 +518,14 @@
         [/답장|읽씹|안읽씹|카톡|문자/, 2.5],
         [/연락\s*이?\s*없|연락이\s*안|연락\s*없/, 2.5],
         [/답장이\s*늦|연락이\s*늦/, 2.5],
+        [/연락\s*(?:이|은|을)?\s*(?:끊|두절)|연락\s*두절|소식이\s*(?:없|끊)|감감무소식/, 3],
+        [/먼저\s*(?:연락|문자|카톡|메시지)/, 2],
         [/소개팅|첫\s*만남|약속/, 1.5],
         [/연락/, 0.75]
       ],
       combos: [
-        [[/답장|읽씹|연락/, /늦|없|안\s*오|안\s*하/], 2]
+        [[/답장|읽씹|연락/, /늦|없|안\s*오|안\s*하|안\s*와|끊|두절/], 2],
+        [[/그\s*사람|그분|상대|좋아하는|썸|애인|전\s*연인/, /먼저\s*(?:연락|문자|카톡|메시지)/], 1.5]
       ],
       neg: [
         [/빌려|갚|돌려/, -4],
@@ -699,15 +747,21 @@
     {
       id: 'family', label: '부모·가족 갈등',
       topics: ['가족', '관계'],
+      // v16: 부모·가족을 가리키는 낱말이 실제로 있을 때만 이 버킷을 고른다.
+      // ('먼저 연락'·'서운' 같은 일반 관계 표현만으로 연락 고민이 부모님 갈등으로 새지 않게)
+      requires: FAMILY_WORD_RX,
       rules: [
-        [/부모님|부모|아버지|어머니|엄마|아빠|장인|장모|시부모|형제|자매|언니|오빠|누나|동생|친척|가족|명절|추석|설날|제사/, 4],
+        [FAMILY_WORD_RX, 4],
         [/다퉜|다투|싸웠|싸우|갈등|말다툼|서운|섭섭|화가\s*나|화났/, 2.5],
-        [/사과|용서|화해|먼저\s*연락|간섭|잔소리/, 1.5]
+        [/사과|용서|화해|간섭|잔소리/, 1.5]
       ],
       combos: [
-        [[/부모|아버지|어머니|엄마|아빠|가족|명절|형제|친척|동생|언니|오빠|누나/, /다퉜|다투|싸웠|갈등|사과|화해|서운|섭섭/], 4]
+        [[/부모|아버지|어머니|엄마|아빠|가족|명절|형제|친척|동생|언니|오빠|누나|시댁|처가/, /다퉜|다투|싸웠|갈등|사과|화해|서운|섭섭/], 4],
+        [[/부모|아버지|어머니|엄마|아빠|가족|명절|형제|친척|동생|언니|오빠|누나|시댁|처가|장인|장모/, /먼저\s*(?:연락|문자|카톡)/], 2]
       ],
-      neg: [],
+      neg: [
+        [/썸남|썸녀|썸|짝사랑|소개팅|전남친|전여친|전\s*연인|옛\s*애인|남자친구|여자친구|남친|여친|읽씹|안읽씹/, -3]
+      ],
       reflect: '부모님이나 가족과 크게 부딪혀 마음이 복잡한 상황이네요. 누가 먼저 잘못했는지보다 상처받은 지점을 돌아볼 때예요.',
       tendency: {
         positive: '{card} 카드의 {motif}처럼 화해의 문이 열릴 수 있다는 긍정 카드예요. 먼저 사과하거나 안부를 건네는 작은 연락이 시작이 될 수 있어요.',
@@ -744,14 +798,14 @@
       topics: ['관계'],
       rules: [
         [/친한\s*친구|친구|동료|동기|선배|후배|절친|베프/, 2],
-        [/피하|피한|피하는|피하게|거리감|멀어|멀어진|어색|냉담|차가워|무시하|인사\s*안|눈을\s*피/, 4],
+        [/피하|피한|피했|피할|피하는|피하게|피해요|피해[.?!\s]|거리감|멀어|멀어진|어색|냉담|차가워|무시하|인사\s*안|눈을\s*피/, 4],
         [/오해|섭섭|서운|마음이\s*쓰|신경\s*쓰|의심|왜\s*그럴까/, 2.5],
         [/갑자기/, 1],
         [/사이|관계/, 1],
         [/싸웠|다퉜|다툼|말다툼/, 1.5]
       ],
       combos: [
-        [[/친구|동료|동기|선배|후배|절친/, /피하|거리감|멀어|어색|냉담|차가워|오해|갑자기|싸웠|다퉜/], 4]
+        [[/친구|동료|동기|선배|후배|절친/, /피하|피했|피할|피해|거리감|멀어|어색|냉담|차가워|오해|갑자기|싸웠|다퉜/], 4]
       ],
       neg: [],
       reflect: '친한 사람이 갑자기 거리를 두는 것 같아 마음이 쓰이는 상황이네요. 의심하기 전에 확인한 사실과 추측을 나눠 볼 때예요.',
@@ -1135,8 +1189,11 @@
     var scores = [];
     for (var i = 0; i < BUCKETS.length; i++) {
       var b = BUCKETS[i];
-      var score = scoreRules(q, b.rules) + scoreCombos(q, b.combos) + scoreRules(q, b.neg);
-      if (score > 0 && topic && b.topics && b.topics.indexOf(topic) >= 0) score += 1;
+      var score = 0;
+      if (!b.requires || b.requires.test(q)) {
+        score = scoreRules(q, b.rules) + scoreCombos(q, b.combos) + scoreRules(q, b.neg);
+        if (score > 0 && topic && b.topics && b.topics.indexOf(topic) >= 0) score += 1;
+      }
       scores.push({ id: b.id, label: b.label, score: Math.round(score * 10) / 10 });
       if (score > bestScore) { bestScore = score; best = b; }
     }
@@ -1496,6 +1553,7 @@
     CARD_TENDENCY: CARD_TENDENCY,
     TENDENCY_LABEL: TENDENCY_LABEL,
     classify: classify,
+    detectSafety: detectSafety,
     tendencyOf: tendencyOf,
     facetFor: facetFor,
     localFree: localFree,

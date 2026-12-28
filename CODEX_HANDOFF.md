@@ -193,6 +193,16 @@ node --check app.js && node --check ai.js && node --check config.js && node --ch
 - 캐시 버스터: `index.html`의 `styles.css`·`config.js`·`data/*`·`engine.js`·`ai.js`·`metrics.js`·`app.js` 모두 `?v=16`.
 - 테스트: 신규 `node tools/test_v16.js`(재시도 5xx/네트워크/타임아웃/JSON·429/400/동의 해제/onRetry, 안전 가드 11개 발동·11개 정상 통과·AI 0회, 연락 고민 14문항×22장 family 0건·진짜 가족 5건 family 유지). `tools/test_dom.js`를 v16 카드·안전 가드(무료/심층)·재시도·429 미재시도 검증으로 보강. `test_v15_engine.js`·`test_engine.js`·`test_dom.js`·`worker/test.mjs`·`validate.py` 전원 PASS. 라이브(390×844) 가로 넘침 0px, 502 1회 모의 후 실제 Gemini 200 재시도 성공(`work/tarotnote-v16-evidence/`).
 
+### v17 — 안전 가드 따뜻한 위로 문구 전면 개선 (`?v=17`, 2026-12-28, `main` 직접 커밋)
+
+- **배경**: 2026-12-28 지시 “응급 위기 상황은 최대한 그사람을 위로해주고 응급 위기안전가드로 안내하게해줘야지 냉정하게 그냥 바로 안전 대응하는건 아닌것같다”. v16 `.safety-guard`가 “적어 주신 고민에서 바로 도움이 필요한 신호가 보여서…” 같은 차가운 감지 통보로 읽혀, **위로 → 부드러운 안전 안내** 순서로 전면 리라이팅.
+- **문구(`app.js` `buildSafetyGuard`)**: kicker `잠시, 먼저 드리는 말`. 위기 제목 `지금 많이 힘드셨죠. 혼자 버티지 않으셔도 돼요.` + 4문장 위로(“얼마나 버겁고 지치셨으면… 결코 당신이 약해서가 아니에요…”) / 응급 제목 `지금 많이 놀라고 아프시겠어요.` + “몸이 보내는 급한 신호는 무엇보다 먼저 돌봐야 해요…” / 둘 다 `지금 많이 힘드시고 놀라우셨겠어요.` + 통합 위로. 위기 도움 블록 제목 `지금 마음을 편하게 털어놓을 수 있는 곳`, `109`(자살예방 상담전화 · 24시간 무료, 부담 없이 전화해도 돼요)·`1577-0199`(정신건강 상담전화 · 24시간)·`112`(즉각 위험할 때)·`119`(응급일 때) + “가까운 가족이나 친구, 믿을 수 있는 한 분에게…” 안내. 응급 도움 블록 `지금 몸부터 살펴 주세요`, `119`(가장 빠르고 안전해요) + 곁의 사람 호출·응급실·의료진 안내. 하단 여운 `.safety-outro` — 위기 “마음이 조금이라도 숨을 고를 수 있게 된 뒤에, 언제든 다시 들러 주세요. 기다리고 있을게요.” / 응급 “무엇보다 당신의 몸과 안전이 제일 소중해요. 몸이 괜찮아지신 뒤에 언제든 다시 만나요.” / 둘 다 통합 문단. `both`일 때 119 중복 제거. 방법 암시·미화·설교·시스템 통보 문구 없음.
+- **디자인(`styles.css`)**: 다크 네이비·웜 골드/아이보리 톤 유지, 좌측 경고 바 제거·은은한 골드 글로우의 라운드 카드(24px). `.safety-lead` 세리프 15px/1.95, 블록·전화 카드 사이 여백 확대, `.safety-outro` 골드 세리프 구분선. 520px 이하에서는 전화번호 카드를 번호 위·설명 아래 세로 배치로 바꿔 좁은 화면에서도 설명이 어색하게 끊기지 않게 함.
+- **로직 무결성**: `detectSafety` 감지·차단·카드 숨김(`#free-picked` hidden, `.reading-card` 0)·기록장·`tarotnote-metrics` 미저장·AI(workers.dev) 요청 0건은 그대로. `engine.js` AI 시스템 프롬프트 9번의 위기 안내 문구만 새 톤으로 맞춤(Worker는 변경·재배포 없음).
+- 캐시 버스터: `index.html`의 `styles.css`·`config.js`·`data/*`·`engine.js`·`ai.js`·`metrics.js`·`app.js` 모두 `?v=17`.
+- **테스트**: `tools/test_dom.js`를 v17 문구(따뜻한 제목·위로 선행·부드러운 도움 제목·따뜻한 여운·차가운 문구 부재·both 케이스) 검증으로 보강. `test_v16.js`·`test_v15_engine.js`·`test_engine.js`·`test_dom.js`·`worker/test.mjs`·`validate.py` 전원 PASS.
+- **라이브 검증(390×844, Playwright — `work/tarotnote-v17-evidence/`)**: 응급·위기·both·심층 위기 모두 가로 넘침 0px, AI 요청 0건, `.reading-card` 0·`#free-picked` 숨김·기록장 `0개`. 스크린샷 `live-v17-390x844-safety-crisis.png`·`live-v17-390x844-safety-emergency.png`(+`-full`·`-both`·`-deep-crisis`).
+
 ---
 
 ## 2. 유료화 구조

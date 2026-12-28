@@ -183,6 +183,16 @@ node --check app.js && node --check ai.js && node --check config.js && node --ch
 - 테스트: `node tools/test_v15_engine.js` 신규(12개 고민 버킷 매핑·카드 22장×버킷 금지 표현 0·경계 질문·좁혀 주기·심층 연동). 기존 `test_engine.js`·`test_dom.js`·`worker/test.mjs`·`validate.py` 전원 PASS.
 - AI 맞춤 풀이(동의 체크 ON)는 이번에 코드 변경 없음. 실제 라이브 Gemini 응답 12건 채점 결과는 `work/tarotnote-v15-report.md` 참고(12/12 HTTP 200).
 
+### v16 — AI 자동 재시도 1회 · 응급/위기 안전 가드 · 연락 고민 오매칭 수정 · AI 선택 골드 카드 (`?v=16`, 2026-12-28, `main` 직접 커밋 `b16bc87`)
+
+- **배경**: 브룩스 독립 평가에서 AI ON 정상 4건 8.9점이었으나 ① 오류 1건이 바로 OFF로 폴백되어 7.7점으로 하락 ② 응급 건강·위기 고민에 타로 대신 안전 안내 필요 ③ OFF에서 연락 고민이 `부모·가족 갈등`으로 오매칭. 추가로 2026-12-28 지시로 AI 선택 체크박스 시인성 개선(기본 OFF 유지).
+- **① `ai.js` 자동 재시도 1회**: `ask()`가 최대 2회 시도. 네트워크 오류(throw)·5xx·408·타임아웃(AbortError)·JSON 파싱 실패·응답 형식 오류(`invalid_response`)는 `AI_RETRY_DELAY_MS`(기본 1200ms, 테스트에서 config로 덮어씀) 뒤 **1회만** 재시도. **429(`quota_exceeded`)·400(`invalid_request`)·403(`forbidden_origin`)·동의 미체크·동의 해제(generation 변경)·안전 가드 대상은 재시도하지 않는다.** 반환값에 `attempts`·`retried` 추가, 옵션 `onRetry` 콜백으로 app.js가 “잠시 연결이 불안정했어요. 한 번 더 시도하는 중이에요...” 로딩 문구를 보여 준다. `requestFree(card, question, topic, opts)`·`requestDeepViaProxy(input, opts)`.
+- **② 응급·위기 안전 가드**: `engine.js`에 `detectSafety(question)` 추가(응급 패턴: 가슴이 아파·흉통 / 숨이 안 쉬어·호흡곤란 / 피 토·토혈·각혈 / 의식 없음·쓰러짐·경련·마비 / 응급·119·구급차·과다복용 등, 위기 패턴: 죽고 싶·자살·자해·극단적 선택·유서·사라지고 싶 등). `app.js` `pickFree()`·`runDeep()`이 카드 풀이·AI 호출 **전에** 감지해 결과 영역에 `.safety-guard`(다크 골드/아이보리) 안내만 렌더하고 `#free-picked` 카드 공개·기록장·`tarotnote-metrics` 집계를 모두 건너뛴다. 응급은 `tel:119`+응급실·의료진, 위기는 `tel:109`(자살예방 상담전화)·`tel:15770199`(정신건강 상담전화)·`112`·`119`와 신뢰할 수 있는 사람 연락 안내. `ai.js`도 `safety_guard`로 한 번 더 차단(fetch 0건). 일반 건강 고민(잠이 안 옴·두통·소화·가슴 답답·숨이 막힘·번아웃·배가 아파요·의식적으로 등)은 정상 풀이 통과. “적은 내용 고치기” 버튼(`[data-safety-edit]`)은 결과를 지우고 질문 입력칸으로 포커스.
+- **③ OFF 오매칭 수정(`engine.js`)**: `family` 버킷에 `requires: FAMILY_WORD_RX`(부모/엄마/아빠/가족/시댁/처가/명절/형제/친척/장인·장모 등) 게이트를 걸어, 이런 낱말이 없는 질문은 점수와 무관하게 family로 가지 않는다(주제 `가족`·`관계` 보정 포함). 원인은 가족 규칙의 `먼저\s*연락`이 일반 연락 고민(“그 사람에게 먼저 연락해도 될까?”)에 +1.5점, 주제 보정 +1로 2.5 임계값을 넘던 것. `먼저 연락`은 가족 낱말과 함께일 때만 콤보 보너스로 옮기고, family `neg`에 썸·짝사랑·소개팅·전남친·남자친구·읽씹 등 −3 감점을 추가. `crush`에 `연락이 끊겼/두절/소식이 없`, `먼저 연락·문자·카톡`, 복합 보너스(그 사람+먼저 연락) 추가. `friend-distance`에 `피했/피할/피해요` 추가. `extractKeywords`가 `3일째`·`매일`·`일주일` 속 `일`을 키워드로 잡지 않도록 마스킹.
+- **④ AI 동의 카드 시인성(2026-12-28 지시)**: 질문 입력칸 바로 아래 골드 카드 `.ai-consent-card` — 체크박스 **기본 unchecked 유지**, 라벨 `✨ 무료 AI로 내 고민 정확히 풀이하기 (추천 · 무료)`, 보조 1줄 `체크 시 고민 내용이 Gemini AI에 전달돼 맞춤 풀이를 받아요 (미체크 시 기기 안 기본 풀이)`, 기존 접힌 `▸ 개인정보·AI 안내`(honest 문구 그대로) 유지. 체크 시 `.is-checked` 골드 강조. 깊은 안내·푸터 문구의 선택 라벨도 새 문구로 맞춤.
+- 캐시 버스터: `index.html`의 `styles.css`·`config.js`·`data/*`·`engine.js`·`ai.js`·`metrics.js`·`app.js` 모두 `?v=16`.
+- 테스트: 신규 `node tools/test_v16.js`(재시도 5xx/네트워크/타임아웃/JSON·429/400/동의 해제/onRetry, 안전 가드 11개 발동·11개 정상 통과·AI 0회, 연락 고민 14문항×22장 family 0건·진짜 가족 5건 family 유지). `tools/test_dom.js`를 v16 카드·안전 가드(무료/심층)·재시도·429 미재시도 검증으로 보강. `test_v15_engine.js`·`test_engine.js`·`test_dom.js`·`worker/test.mjs`·`validate.py` 전원 PASS. 라이브(390×844) 가로 넘침 0px, 502 1회 모의 후 실제 Gemini 200 재시도 성공(`work/tarotnote-v16-evidence/`).
+
 ---
 
 ## 2. 유료화 구조

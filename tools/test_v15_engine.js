@@ -151,7 +151,7 @@ for (const c of CARDS) {
 
 const TRICKY = [
   ['personal-debt', '돈이 걱정돼요'],
-  ['personal-debt', '내가 빌린 돈 갚아야 하나'],
+  ['debt-repayment', '내가 빌린 돈 갚아야 하나'],
   ['personal-debt', '대출 이자가 부담돼요'],
   ['loan-recovery', '친구에게 돈을 빌려줬는데 안 갚아요'],
   ['loan-recovery', '빌려준 돈 언제 달라고 해야 하나'],

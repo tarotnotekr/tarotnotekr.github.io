@@ -1009,6 +1009,9 @@
       var fr = state.deep.followupResult;
       var ans = el('section', 'followup-answer');
       ans.id = 'followup-result';
+      if (fr.safety && fr.safety.active) {
+        ans.appendChild(buildSafetyGuard(fr.safety, 'deep'));
+      } else {
       ans.appendChild(el('p', 'fa-q', '“' + fr.question + '”'));
       ans.appendChild(el('h4', '', fr.followup.headline));
       ans.appendChild(el('p', '', fr.followup.answer));
@@ -1016,6 +1019,7 @@
       ans.appendChild(el('p', 'fa-step', fr.followup.next_step));
       ans.appendChild(el('p', 'fa-closing', fr.followup.closing_question));
       if (fr.fallback) ans.appendChild(el('p', 'fine', 'AI 연결이 되지 않아 기기 안 풀이로 답했어요.'));
+      }
       card.appendChild(ans);
     }
 
@@ -1058,6 +1062,14 @@
     if (!q) {
       var st = $('followup-status');
       if (st) { st.textContent = '궁금한 것을 한 줄로 적어 주세요.'; st.className = 'status-line is-error'; }
+      return;
+    }
+    var guard = E.detectSafety ? E.detectSafety(q) : null;
+    if (guard && guard.active) {
+      state.deep.followupUsed = true;
+      state.deep.followupResult = { safety: guard };
+      renderDeepResult();
+      scrollToEl($('followup-result'));
       return;
     }
     state.deep.followupLoading = true;

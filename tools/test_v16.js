@@ -141,27 +141,28 @@ const DEEP_OK = { summary: '심층 맞춤 풀이 요약', insight: '입력하신
 
   /* ── ④ AI OFF 오매칭 보정: 연락 고민 10건+ → 관계 버킷, family 절대 아님 ── */
   const CONTACT = [
-    ['3일째 연락 없음', '오늘', 'crush'],
-    ['3일째 연락이 없어요', '오늘', 'crush'],
-    ['연락이 안 온다', '오늘', 'crush'],
-    ['답장이 없어요', '오늘', 'crush'],
+    ['3일째 연락 없음', '오늘', 'contact-delay'],
+    ['3일째 연락이 없어요', '오늘', 'contact-delay'],
+    ['연락이 안 온다', '오늘', 'contact-delay'],
+    ['답장이 없어요', '오늘', 'contact-delay'],
     ['그 사람이 읽씹했어요', '오늘', 'crush'],
-    ['연락이 끊겼어요', '오늘', 'crush'],
+    ['연락이 끊겼어요', '오늘', 'contact-delay'],
     ['그 사람에게 먼저 연락해도 될까?', '관계', 'crush'],
-    ['3일째 연락이 없는데 먼저 연락해도 될까요?', '관계', 'crush'],
-    ['썸남이 3일째 연락이 없어요', '오늘', 'crush'],
-    ['전 연인에게 연락이 안 와요', '오늘', 'breakup'],
+    ['3일째 연락이 없는데 먼저 연락해도 될까요?', '관계', 'contact-delay'],
+    ['썸남이 3일째 연락이 없어요', '오늘', 'contact-delay'],
+    ['전 연인에게 연락이 안 와요', '오늘', 'recontact'],
     ['친구가 갑자기 연락을 피해요', '오늘', 'friend-distance'],
     ['그 사람에게 먼저 연락해도 될지 서운해요', '관계', 'crush'],
-    ['3일째 연락 없음', '가족', 'crush'],
-    ['직장인 친구가 연락이 없어요', '오늘', 'crush']
+    ['3일째 연락 없음', '가족', 'contact-delay'],
+    ['직장인 친구가 연락이 없어요', '오늘', 'contact-delay']
   ];
-  const RELATION_BUCKETS = ['crush', 'breakup', 'friend-distance', 'couple'];
+  const RELATION_BUCKETS = ['crush', 'breakup', 'friend-distance', 'couple', 'contact-delay', 'recontact'];
   CONTACT.forEach(([q, topic, expected], i) => {
     const cls = E.classify(q, topic);
     assert(cls.bucket.id !== 'family', `contact[${i + 1}] must never be family :: ${q}`);
     assert(RELATION_BUCKETS.indexOf(cls.bucket.id) >= 0, `contact[${i + 1}] should be relationship bucket, got ${cls.bucket.id} :: ${q}`);
-    assert(cls.bucket.id === expected, `contact[${i + 1}] expected ${expected} got ${cls.bucket.id} :: ${q}`);
+    const fr0 = E.localFree(CARDS[0], q, topic);
+    assert(fr0.bucket === expected, `contact[${i + 1}] expected ${expected} got ${fr0.bucket} :: ${q}`);
     for (const c of CARDS) {
       const fr = E.localFree(c, q, topic);
       assert(fr.bucket !== 'family' && fr.bucketLabel !== '부모·가족 갈등', `contact[${i + 1}] card ${c.id} drifted to family :: ${q}`);

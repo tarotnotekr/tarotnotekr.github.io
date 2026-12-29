@@ -5,9 +5,9 @@
 (function(global){
 'use strict';
 var consent=false, pending=new Set(), generation=0;
-var RETRY_DELAY_MS=1200;
+var RETRY_DELAY_MS=600;
 var MAX_ATTEMPTS=2;
-var ATTEMPT_TIMEOUT_MS=28000;
+var ATTEMPT_TIMEOUT_MS=8000;
 function E(){return global.TarotEngine;}
 function getConsent(){return consent;}
 function setConsent(value){consent=value===true; if(!consent){generation++; pending.forEach(function(c){c.abort();});pending.clear();}return consent;}
@@ -76,8 +76,8 @@ function sleep(ms){return new Promise(function(resolve){setTimeout(resolve,ms);}
 function safetyBlocked(q){
   try{
     var e=E();
-    return !!(e&&typeof e.detectSafety==='function'&&e.detectSafety(q).active);
-  }catch(err){return false;}
+    return !e||typeof e.detectSafety!=='function'||!!e.detectSafety(q).active;
+  }catch(err){return true;}
 }
 
 /* 응답 하나를 판정한다: 성공한 풀이 / 재시도할 일시 오류 / 재시도하면 안 되는 오류 */
@@ -88,13 +88,13 @@ function classifyResponse(mode,result,text){
   if(status===429)return {retryable:false,reason:(obj&&obj.error)||'quota_exceeded'};
   if(!result.ok){
     var reason=(obj&&obj.error)||'proxy_unavailable';
-    var retryable=status>=500||status===408;
+    var retryable=(status>=500||status===408)&&!/quota|rate.limit|resource.exhausted|billing|payment/i.test(reason);
     return {retryable:retryable,reason:reason};
   }
   if(!parsed||!obj||typeof obj!=='object')return {retryable:true,reason:'invalid_response'};
   if(obj.fallback||obj.error){
     var err=obj.error||'proxy_unavailable';
-    var noRetry=err==='quota_exceeded'||err==='invalid_request'||err==='forbidden_origin';
+    var noRetry=/quota|rate.limit|resource.exhausted|billing|payment|invalid_request|forbidden_origin/i.test(err);
     return {retryable:!noRetry,reason:err};
   }
   var reading=mode==='free'?sanitizeFreeReading(obj):sanitizeDeepReading(obj);

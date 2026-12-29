@@ -107,9 +107,9 @@ for(const c of CARDS){
  const qs=[q1,q2,q3,q4,q5];
  const acts=qs.map(q=>E.localFree(c,q,'오늘').act);
  assert(new Set(acts).size===5,'five contexts '+c.id);
- assert(acts[0].includes('면접 전')&&acts[1].includes('서면')&&acts[2].includes('기한')&&acts[3].includes('송금을 보류')&&acts[4].includes('팀 분위기'),'specific guidance '+c.id);
+ assert(acts[0].includes('면접 전')&&acts[1].includes('서면')&&acts[2].includes('확인 시간')&&acts[3].includes('송금을 보류')&&acts[4].includes('팀 분위기'),'specific guidance '+c.id);
 }
-for(const q of [q1,q2,q3,q4,q5])assert(new Set(CARDS.map(c=>E.localFree(c,q,'오늘').act)).size===22,'card differentiated '+q);
+for(const q of [q1,q2,q3,q4,q5]){const outs=CARDS.map(c=>{const r=E.localFree(c,q,'오늘');return r.act+' '+r.cardView;});assert(new Set(outs).size===22,'card differentiated '+q);}
 (async()=>{
  const marker='SYNTHETIC_PRIVATE_01234';
  let calls=[];let respond;

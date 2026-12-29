@@ -203,6 +203,18 @@ node --check app.js && node --check ai.js && node --check config.js && node --ch
 - **테스트**: `tools/test_dom.js`를 v17 문구(따뜻한 제목·위로 선행·부드러운 도움 제목·따뜻한 여운·차가운 문구 부재·both 케이스) 검증으로 보강. `test_v16.js`·`test_v15_engine.js`·`test_engine.js`·`test_dom.js`·`worker/test.mjs`·`validate.py` 전원 PASS.
 - **라이브 검증(390×844, Playwright — `work/tarotnote-v17-evidence/`)**: 응급·위기·both·심층 위기 모두 가로 넘침 0px, AI 요청 0건, `.reading-card` 0·`#free-picked` 숨김·기록장 `0개`. 스크린샷 `live-v17-390x844-safety-crisis.png`·`live-v17-390x844-safety-emergency.png`(+`-full`·`-both`·`-deep-crisis`).
 
+### v18 — 맞춤 풀이 개선 병합 (`?v=18`, 2026-12-29, `main` 직접 커밋 `906e8c1`)
+
+- **배경**: 브룩스가 운영 v17 소스 사본에서 만든 개선본(`work/tarotnote-v18-brooks/`: `ai.js`·`app.js`·`engine.js`·`quality.patch`·테스트)을 `BASE_SHA256.txt`와 현 `main` v17 파일 해시가 정확히 일치하는 것을 확인한 뒤 `quality.patch`로 병합(적용 결과 3파일 해시가 브룩스 변경본과 동일).
+- **`engine.js` 상황별 맞춤 풀이(`situationFor`)**: 무료 기기 풀이에서 돈 대여 요청(`loan-request`)·빌려준 돈 회수(`loan-recovery`)·내가 빌리는 고민(`borrow-request`), 연락 지연(`contact-delay`), 연봉·야근(`salary-choice`), 자녀 시험·공부(`child-exam`), 헤어진 사람 재연락(`recontact`), 직장 성과 가로채기(`work-credit`), 다가오는 시험(`exam-prep`)을 먼저 구분. 질문 속 금액·기간(`50만원`, `3일째`, `20%`, `다음 주` 등)을 문장에 반영하고, 22장 각각의 카드 상징(`CARD_LENSES`)과 오늘 행동을 연결. 기존 18버킷·일반 fallback은 나머지 질문에 그대로 유지.
+- **병합 시 방향 보강(피클)**: 빌려주기/빌리기의 주어·조사(`에게/한테/께` + `빌려`, `나한테 빌려달라고`, `빌려줄까`)를 구분해 “부모님께 돈을 빌려달라고 해야 할까요”·“내가 친구한테 50만원 빌려도 될까요”·“친구에게 50만원 빌려줄까요”의 분류를 바로잡음. 연락 지연에 `안 온다` 추가, 성과 가로채기에 `자기 걸로`·`가져갔` 추가, 자녀 공부 질문 문구를 시험에 한정하지 않게 일반화.
+- **안전 가드(`engine.js`·`ai.js`·`app.js`)**: 호흡곤란 누락 2건(`갑자기 숨쉬기가 힘들어요`, `숨이 차고 가슴이 조여요`) 보강, 평범한 호흡 표현(`운동할 때 숨을 쉬는 법`, `숨을 쉴까요`) 오탐 제거. 꼬리질문(`submitFollowup`)에도 `detectSafety`를 먼저 적용해 위기 문장이면 AI 호출·결과 없이 같은 따뜻한 `.safety-guard`(v17 문구 그대로)를 `#followup-result`에 표시. `ai.js`의 안전 판정은 엔진 오류 시에도 차단(안전 우선). 응급/위기 시 AI 요청 0건·기록장/집계 미저장·카드 숨김 유지.
+- **`ai.js`**: 클라이언트 시도 타임아웃 28→8초, 재시도 간격 1.2→0.6초(최대 약 16.6초 대기). `429`·`quota/rate limit/resource exhausted/billing` 이유의 5xx·`invalid_request`·`forbidden_origin`은 재시도하지 않음. 동의 해제 시 진행 중 요청 중단·응답 폐기 유지. 무료 Worker·무료 Gemini 모델 변경 없음.
+- **캐시 버스터**: `index.html`의 `styles.css`·`config.js`·`data/*`·`engine.js`·`ai.js`·`metrics.js`·`app.js` 모두 `?v=18`.
+- **테스트**: 신규 `tools/test_v18.js` — 18개 질문×22장=396조합(분류·금액/기간·카드명·22가지 관점·금지 표현 0), 안전 12표현, AI 모의(동의 OFF 0건·안전 0건·429 미재시도·503 재시도 1회·동의 해제 폐기), mock DOM 흐름 9건. 브룩스 원본 `test.mjs`(242조합+12안전)와 `flow-test.mjs`(9건)도 별도 하네스에서 PASS. 기존 `tools/test_engine.js`·`test_v15_engine.js`·`test_v16.js`·`test_dom.js`(jsdom)·`worker/test.mjs`·`validate.py`는 v18 재분류에 맞춰 기대값을 갱신해 전원 PASS. 세 변경 파일 `node --check` PASS.
+- **라이브 검증(390×844, Playwright — `work/tarotnote-v18-evidence/`)**: 배포 후 라이브 자산 9개 해시가 로컬 커밋본과 전부 일치. 가로 넘침 0px, pageerror 0건(콘솔 오류는 테스트에서 차단한 metrics 요청 `ERR_FAILED`뿐). AI OFF 5상황 모두 의도한 버킷 이름·금액·기간 반영, AI 요청 0건. 동의 ON + 호흡곤란 문장은 응급 가드(따뜻한 문구) 표시·AI 0건·카드 0·집계 0. 심층 로컬 풀이 뒤 꼬리질문 “갑자기 숨쉬기가 힘들어요”도 가드 표시·AI 0건. AI ON 실제 동의 체크 후 “친구가 50만원 빌려 달라고 하는데 줘도 될까요?”가 무료 Gemini Worker 1회 호출(2.5초)로 정상 응답(`AI 맞춤 풀이`, 50만원·달 카드 상징 반영). 같은 시각 첫 시도에서 Worker가 일시 502를 두 번 반환해 로컬 폴백 배지가 정상 동작했고, 1분 뒤 재시도에서 정상 200을 확인(과금·유료 모델 전환 없음).
+- **남은 일**: Worker 프롬프트(`worker/index.js`)는 이번에 변경·재배포하지 않음. 브룩스 제안 중 “타인 마음 추측 금지”·“확실하지 않은 부분 인정” 문구 보강 여지는 별도 작업으로 남김(현 프롬프트 1~13번에 대부분 반영되어 있음).
+
 ---
 
 ## 2. 유료화 구조

@@ -20,7 +20,7 @@ function resolve(){return {mode:'local'};}
 function getSettings(){return {provider:'local',key:'',model:'',endpoint:''};}
 function saveSettings(){return getSettings();}
 function clearSettings(){try{global.localStorage.removeItem('tarotnote_ai_v1');}catch(e){}}
-function providerLabel(provider){return provider==='worker'?'Gemini 무료 AI 맞춤 풀이':'기기 내 풀이';}
+function providerLabel(provider){return provider==='worker'?'정밀 맞춤 풀이':'기기 내 풀이';}
 function defaultModel(){return '';}
   function trimText(v, max) { return typeof v === 'string' ? v.trim().slice(0, max || 1200) : ''; }
 

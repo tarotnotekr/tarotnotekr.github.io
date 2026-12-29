@@ -177,8 +177,8 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert([...consentRows].every((r) => r.classList.contains('ai-consent-card')), 'AI consent is a highlighted gold card (v16)');
   const consents0 = [...document.querySelectorAll('[data-ai-consent]')];
   assert(consents0.length === 2 && consents0.every((x) => x.type === 'checkbox' && x.checked === false), 'AI consent checkbox in both flows, unchecked by default');
-  assert([...consentRows].every((r) => r.querySelector('.ai-consent').textContent.trim() === '✨ 무료 AI로 내 고민 정확히 풀이하기 (추천 · 무료)'), 'AI consent label wording (v16)');
-  assert([...consentRows].every((r) => r.querySelector('.ai-consent-sub').textContent.trim() === '체크 시 고민 내용이 Gemini AI에 전달돼 맞춤 풀이를 받아요 (미체크 시 기기 안 기본 풀이)'), 'AI consent sub line wording (v16)');
+  assert([...consentRows].every((r) => r.querySelector('.ai-consent').textContent.trim() === '✨ 내 고민 정밀 풀이 받기 (무료)'), 'AI consent label wording (v20)');
+  assert([...consentRows].every((r) => r.querySelector('.ai-consent-sub').textContent.trim() === '켜 두면 적은 고민에 맞춘 정밀 풀이를 받아요 (끄면 기기 안 기본 풀이)'), 'AI consent sub line wording (v20)');
   const aiMores = [...document.querySelectorAll('details.ai-consent-more')];
   assert(aiMores.length === 2 && aiMores.every((d) => d.open === false), 'AI privacy details folded by default');
   assert(aiMores.every((d) => d.querySelector('summary').textContent === '개인정보·AI 안내'), 'AI privacy summary wording');
@@ -188,7 +188,8 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   cloneNoFold.querySelectorAll('details,[hidden]').forEach((n) => n.remove());
   const plainText = cloneNoFold.textContent;
   assert(!/머신러닝|검토자|고정 안내문/.test(plainText), 'long AI warning text stays folded');
-  assert(plainText.includes('무료 AI로 내 고민 정확히 풀이하기') && plainText.includes('체크 시 고민 내용이 Gemini AI에 전달돼'), 'v16 consent card copy is visible (not folded)');
+  assert(plainText.includes('내 고민 정밀 풀이 받기') && plainText.includes('켜 두면 적은 고민에 맞춘 정밀 풀이를 받아요'), 'v20 consent card copy is visible (not folded)');
+  assert(!/Gemini|제미나이/i.test(plainText), 'v20 Gemini/제미나이 brand hidden from visible copy');
   assert(!plainText.includes('동의해도 외부 AI로 보내지 않아요'), 'old long Gemini warning removed');
   assert(appApi.aiProxyEnabled() === false, 'AI stays off until consent checkbox is checked');
   const todayKey = appApi.dateKey();
@@ -316,7 +317,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   const noticeText = $('deep-notice').textContent;
   assert(noticeText.includes('3장 심층 풀이를 보시기 전에'), 'notice heading');
   assert(noticeText.includes('기기 안 자체 풀이'), 'notice local engine');
-  assert(noticeText.includes('무료 AI로 내 고민 정확히 풀이하기'), 'notice mentions opt-in');
+  assert(noticeText.includes('내 고민 정밀 풀이 받기'), 'notice mentions opt-in');
   assert(noticeText.includes('한도 초과·오류 시에는 자체 풀이'), 'notice fallback');
   assert($('deep-notice').querySelectorAll('input').length === 0, 'deep notice has no consent checkbox');
   assert($('deep-run').getAttribute('aria-describedby') === 'deep-notice', 'run button describedby single notice');
@@ -532,7 +533,9 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(sent[0].body.question===marker&&sent[0].body.mode==='free'&&sent[0].body.cards.length===1&&!!sent[0].body.topic,'real question + topic + card sent');
   assert(sent[0].opts.credentials==='omit'&&sent[0].opts.referrerPolicy==='no-referrer','request keeps credentials omitted / no referrer');
   assert($('result-free').textContent.includes('AI 맞춤 풀이 요약')&&$('result-free').textContent.includes('핵심 통찰'),'AI reading rendered');
-  assert($('result-free').textContent.includes('선택하신 동의에 따라 입력한 고민·주제·카드로 무료 Gemini 맞춤 풀이를 만들었어요'),'AI result shows honest note');
+  assert($('result-free').textContent.includes('선택하신 동의에 따라 입력한 고민·주제·카드로 정밀 맞춤 풀이를 만들었어요'),'AI result shows honest note');
+  assert(!/Gemini|제미나이/i.test($('result-free').textContent),'v20 AI result shows no Gemini brand');
+  assert($('result-free').textContent.includes('풀이 방식: 정밀 맞춤 풀이 · 주제'),'v20 AI result provider label without Gemini');
   consents[1].checked=false;consents[1].dispatchEvent(new window.Event('change',{bubbles:true}));
   assert(consents.every(x=>!x.checked),'revocation sync deep -> free');
   click($('free-reset'));
@@ -545,8 +548,21 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   let calls429=0;const baseFetch429=window.fetch;window.fetch=async(...a)=>{calls429++;return baseFetch429(...a);};
   click($('free-reset'));$('q-free').value=marker;click($('deck-free').children[0]);await sleep(80);
   assert($('result-free').textContent.includes('오늘의 관점'),'AI failure falls back to local engine result');
-  assert($('result-free').textContent.includes('지금은 무료 AI 맞춤 풀이가 잠시 어려워'),'fallback badge shown');
+  assert($('result-free').textContent.includes('오늘 무료 정밀 풀이 한도가 마감됐어요 · 내일 다시 열려요 (지금은 기본 풀이로 보여드려요)'),'v20 quota sold-out badge shown on 429');
+  assert($('result-free').querySelector('.ai-fallback-badge[data-fallback-reason="quota_exceeded"]'),'v20 quota badge marked as sold-out');
   assert(calls429===1,'429 quota error is not retried');
+  /* 12-b) v20 심층 3장 429 한도 마감 → 솔드아웃 배지 (Gemini 노출 0) */
+  click($('tab-deep'));
+  if(!$('deep-reset').hidden) click($('deep-reset'));
+  await sleep(10);
+  $('q-deep').value='심층에서도 오늘 한도가 찼을 때 어떻게 보이나요?';
+  click($('deck-deep').children[0]);click($('deck-deep').children[1]);click($('deck-deep').children[2]);
+  click($('deep-run'));await sleep(80);
+  assert($('result-deep').querySelector('.ai-fallback-badge[data-fallback-reason="quota_exceeded"]'),'v20 deep quota sold-out badge shown');
+  assert($('result-deep').textContent.includes('오늘 무료 정밀 풀이 한도가 마감됐어요 · 내일 다시 열려요 (지금은 기본 풀이로 보여드려요)'),'v20 deep quota sold-out wording');
+  assert(!/Gemini|제미나이/i.test($('result-deep').textContent),'v20 deep quota result shows no Gemini brand');
+  click($('tab-free'));
+  await sleep(10);
 
   /* 13) v17 안전 가드(무료): AI ON이어도 응급·위기 표현에는 요청 0건 + 따뜻한 위로 → 안전 안내 */
   window.TAROTNOTE_CONFIG.AI_RETRY_DELAY_MS=15;
@@ -585,7 +601,8 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   let failCalls=0;window.fetch=async()=>{failCalls++;return {ok:false,status:503,text:async()=>JSON.stringify({error:'upstream_error',fallback:true})};};
   click($('free-reset'));$('q-free').value=marker;click($('deck-free').children[0]);await sleep(160);
   assert(failCalls===2,'two transient failures stop after one retry');
-  assert($('result-free').textContent.includes('지금은 무료 AI 맞춤 풀이가 잠시 어려워')&&$('result-free').textContent.includes('오늘의 관점'),'fallback shown after retry exhausted');
+  assert($('result-free').textContent.includes('지금은 정밀 맞춤 풀이가 잠시 어려워')&&$('result-free').textContent.includes('오늘의 관점'),'fallback shown after retry exhausted');
+  assert($('result-free').querySelector('.ai-fallback-badge[data-fallback-reason="temporary"]'),'v20 temporary error badge is not sold-out');
   if(failures)process.exitCode=1;else console.log('PASS: v16 consent card + safety guard + AI retry + consent-gated question+topic+card AI request, local fallback, consent sync/revocation; all requests mocked.');
   dom.window.close();
 })().catch(e=>{console.error(e);process.exitCode=1;});

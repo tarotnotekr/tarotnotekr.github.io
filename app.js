@@ -350,9 +350,18 @@
     });
   }
 
-  function aiFallbackBadge() {
-    var badge = el('p', 'ai-fallback-badge', '지금은 무료 AI 맞춤 풀이가 잠시 어려워 기기 안 자체 풀이로 보여드려요.');
+  // v20: 하루 무료 정밀 풀이 한도(429·quota_exceeded 등)로 마감된 경우와 일시 오류를 구분해 안내한다.
+  function isQuotaFallback(reason) {
+    return /quota|rate[ _-]?limit|resource[ _-]?exhausted|too[ _-]?many/i.test(String(reason || ''));
+  }
+
+  function aiFallbackBadge(reason) {
+    var soldOut = isQuotaFallback(reason);
+    var badge = el('p', 'ai-fallback-badge', soldOut
+      ? '오늘 무료 정밀 풀이 한도가 마감됐어요 · 내일 다시 열려요 (지금은 기본 풀이로 보여드려요)'
+      : '지금은 정밀 맞춤 풀이가 잠시 어려워 기기 안 자체 풀이로 보여드려요.');
     badge.setAttribute('role', 'status');
+    badge.setAttribute('data-fallback-reason', soldOut ? 'quota_exceeded' : 'temporary');
     return badge;
   }
 
@@ -478,7 +487,7 @@
     var cardWrap = el('article', 'reading-card');
 
     if (ai) {
-      cardWrap.appendChild(el('p', 'kicker', '무료 · 카드 한 장 · AI 맞춤 풀이'));
+      cardWrap.appendChild(el('p', 'kicker', '무료 · 카드 한 장 · 정밀 맞춤 풀이'));
       cardWrap.appendChild(el('h2', 'reading-headline', ai.summary));
       if (question) {
         var qText = question;
@@ -504,7 +513,7 @@
       cardWrap.appendChild(a2);
 
       cardWrap.appendChild(el('p', 'fine', ai.disclaimer));
-      cardWrap.appendChild(el('p', 'fine', '선택하신 동의에 따라 입력한 고민·주제·카드로 무료 Gemini 맞춤 풀이를 만들었어요.'));
+      cardWrap.appendChild(el('p', 'fine', '선택하신 동의에 따라 입력한 고민·주제·카드로 정밀 맞춤 풀이를 만들었어요.'));
 
       state.share.free = {
         scope: 'free', badge: '무료 · 카드 한 장', date: formatDotDate(Date.now()),
@@ -516,7 +525,7 @@
     } else {
       var res = E.localFree(card, question, topic);
 
-      if (state.free.aiFallback) cardWrap.appendChild(aiFallbackBadge());
+      if (state.free.aiFallback) cardWrap.appendChild(aiFallbackBadge(state.free.aiFallbackReason));
 
       cardWrap.appendChild(el('p', 'kicker', '무료 · 카드 한 장 · ' + res.bucketLabel));
       if (question) {
@@ -826,7 +835,7 @@
     if (state.deep.source === 'sample') {
       parts.push('기기 내 풀이 (스펙 샘플 조합 ' + state.deep.sampleKey + ')');
     } else if (state.deep.source === 'ai') {
-      parts.push('AI 풀이 · ' + AI.providerLabel(provider));
+      parts.push(AI.providerLabel(provider));
     } else {
       parts.push('기기 내 풀이');
     }
@@ -882,7 +891,7 @@
     var metaText = '풀이 방식: ' + sourceLine() + ' · 주제: ' + state.deep.input.topic;
     card.appendChild(el('p', 'reading-meta', metaText));
     if (state.deep.aiFallback) {
-      card.appendChild(aiFallbackBadge());
+      card.appendChild(aiFallbackBadge(state.deep.fallbackReason));
     } else if (state.deep.fallback) {
       card.appendChild(el('p', 'fine', 'AI 연결이 되지 않아 기기 안 풀이로 보여드렸어요.'));
     }
@@ -922,7 +931,7 @@
       card.appendChild(aiAct);
 
       card.appendChild(el('p', 'fine', ar.disclaimer));
-      card.appendChild(el('p', 'fine', '선택하신 동의에 따라 입력한 고민·주제·카드로 무료 Gemini 맞춤 풀이를 만들었어요.'));
+      card.appendChild(el('p', 'fine', '선택하신 동의에 따라 입력한 고민·주제·카드로 정밀 맞춤 풀이를 만들었어요.'));
     } else {
       var sections = [
         ['1', '지금 반복되는 패턴', r.pattern],

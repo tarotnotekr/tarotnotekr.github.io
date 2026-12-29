@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-/* 타로노트 v20 앞면 Gemini 제거 · 솔드아웃 문구 자체 점검 (Node 18+)
+/* 타로노트 v20→v21 앞면 문구 · 한도/분당 제한 분류 자체 점검 (Node 18+)
    실행: node tools/test_v20.js
-   - 보이는 화면(접힌 details 바깥)에 'Gemini' / '제미나이' 0건, 법적 고지(details 안쪽)는 그대로 유지
-   - 동의 카드 제목·보조 설명이 v20 문구와 정확히 일치
+   - 보이는 화면(접힌 details 바깥)에 'Gemini' / '제미나이' / '외부 AI' 0건, 법적 고지(details 안쪽)는 그대로 유지
+   - 동의 카드 제목·보조 설명이 v21 문구와 정확히 일치
    - 결과 화면 문구(ai.js providerLabel · app.js 안내문 · 폴백 배지)에 Gemini 0건
-   - 하루 한도(429 / quota_exceeded / resource_exhausted) → 솔드아웃 문구, 일시 오류 → 일반 안내
-   - ?v=20 캐시 버스터 8곳
+   - 하루 한도(429 / quota_exceeded / resource_exhausted) → 솔드아웃 문구, 분당 제한 → '잠시 뒤 다시 열려요', 일시 오류 → 일반 안내
+   - ?v=21 캐시 버스터 8곳
    실제 네트워크 없음. */
 'use strict';
 
@@ -18,8 +18,9 @@ const ROOT = path.resolve(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 const TITLE = '✨ 내 고민 정밀 풀이 받기 (무료)';
-const SUB = '켜 두면 적은 고민에 맞춘 정밀 풀이를 받아요 (끄면 기기 안 기본 풀이)';
+const SUB = '켜 두면 AI가 적은 고민을 읽어 맞춤 풀이를 드려요 (저장 안 함)';
 const SOLD_OUT = '오늘 무료 정밀 풀이 한도가 마감됐어요 · 내일 다시 열려요 (지금은 기본 풀이로 보여드려요)';
+const RATE_LIMIT = '잠시 뒤 다시 열려요 (지금은 기본 풀이로 보여드려요)';
 const TEMP = '지금은 정밀 맞춤 풀이가 잠시 어려워 기기 안 자체 풀이로 보여드려요.';
 
 (async () => {
@@ -37,7 +38,7 @@ const TEMP = '지금은 정밀 맞춤 풀이가 잠시 어려워 기기 안 자�
 
   let visible = html.replace(/<details[\s\S]*?<\/details>/g, '');
   visible = visible.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
-  assert(!/Gemini|제미나이/i.test(visible), 'no Gemini/제미나이 in visible first-screen copy');
+  assert(!/Gemini|제미나이|외부\s*AI/i.test(visible), 'no Gemini/제미나이/외부 AI in visible first-screen copy');
   assert(!visible.includes('무료 AI로 내 고민 정확히 풀이하기'), 'old consent label gone from visible copy');
   assert(visible.includes(TITLE), 'v20 consent title present');
   assert.equal(html.split(TITLE).length - 1, 2, 'v20 consent title in both free and deep');
@@ -45,12 +46,12 @@ const TEMP = '지금은 정밀 맞춤 풀이가 잠시 어려워 기기 안 자�
   assert(visible.includes('‘내 고민 정밀 풀이 받기’를 켜면'), 'deep notice refers to new label');
   assert(visible.includes('‘내 고민 정밀 풀이 받기’를 켠 경우에만'), 'footer refers to new label');
 
-  /* 2. ?v=20 캐시 버스터 8곳 */
+  /* 2. ?v=21 캐시 버스터 8곳 */
   const assets = ['styles.css', 'config.js', 'data/samples.js', 'data/cards.js', 'engine.js', 'ai.js', 'metrics.js', 'app.js'];
   for (const a of assets) {
-    assert(html.includes(`${a}?v=20`), `${a}?v=20`);
+    assert(html.includes(`${a}?v=21`), `${a}?v=21`);
   }
-  assert(!/\?v=19/.test(html), 'no leftover ?v=19');
+  assert(!/\?v=20/.test(html), 'no leftover ?v=20');
 
   /* 3. 스크립트 문자열에 Gemini/제미나이 0건 (화면 삽입 문구) */
   const stringRx = /(['"`])(?:(?!\1)[^\\]|\\.)*\1/g;
@@ -60,6 +61,7 @@ const TEMP = '지금은 정밀 맞춤 풀이가 잠시 어려워 기기 안 자�
     assert.equal(hits.length, 0, name + ' visible string literals mention Gemini: ' + hits.join(' | '));
   }
   assert(appSrc.includes(SOLD_OUT), 'app.js has sold-out wording');
+  assert(appSrc.includes(RATE_LIMIT), 'app.js has rate-limit wording');
   assert(appSrc.includes(TEMP), 'app.js has temporary fallback wording');
   assert(appSrc.includes("data-fallback-reason"), 'fallback badge carries reason marker');
   assert(!appSrc.includes('무료 Gemini 맞춤 풀이'), 'old Gemini result note removed');
@@ -91,6 +93,30 @@ const TEMP = '지금은 정밀 맞춤 풀이가 잠시 어려워 기기 안 자�
   assert.equal(r.fallback, true); assert.equal(r.fallbackReason, 'quota_exceeded');
   assert.equal(r.attempts, 1); assert.equal(fetches - f0, 1, '429 not retried');
 
+  // v21: 429 분당 제한(Worker message '1분 뒤에 다시') → rate_limit, 재시도 없음
+  nextResponse = respond(429, { error: 'quota_exceeded', fallback: true, message: '요청이 잠시 몰렸어요. 1분 뒤에 다시 시도해 주세요.' });
+  f0 = fetches;
+  r = await AI.requestFree(card, '요즘 일이 너무 힘들어요', '일·진로', { retryDelayMs: 0 });
+  assert.equal(r.fallbackReason, 'rate_limit'); assert.equal(r.attempts, 1); assert.equal(fetches - f0, 1, 'rate-limit 429 not retried');
+
+  // v21: retry_after ≤ 120초 → rate_limit
+  nextResponse = respond(429, { error: 'quota_exceeded', fallback: true, retry_after: 40 });
+  r = await AI.requestFree(card, '요즘 일이 너무 힘들어요', '일·진로', { retryDelayMs: 0 });
+  assert.equal(r.fallbackReason, 'rate_limit');
+
+  // v21: error 'rate_limit' / 'daily_limit' 코드 분리
+  nextResponse = respond(429, { error: 'rate_limit', fallback: true });
+  r = await AI.requestFree(card, '요즘 일이 너무 힘들어요', '일·진로', { retryDelayMs: 0 });
+  assert.equal(r.fallbackReason, 'rate_limit');
+  nextResponse = respond(429, { error: 'daily_limit', fallback: true });
+  r = await AI.requestFree(card, '요즘 일이 너무 힘들어요', '일·진로', { retryDelayMs: 0 });
+  assert.equal(r.fallbackReason, 'quota_exceeded');
+
+  // v21: 일일 한도 마감 message → quota_exceeded
+  nextResponse = respond(429, { error: 'quota_exceeded', fallback: true, message: '오늘 무료 AI 사용이 마감됐어요. 내일 다시 열려요.' });
+  r = await AI.requestFree(card, '요즘 일이 너무 힘들어요', '일·진로', { retryDelayMs: 0 });
+  assert.equal(r.fallbackReason, 'quota_exceeded');
+
   // 200 + fallback quota_exceeded → 재시도 없음
   nextResponse = respond(200, { error: 'quota_exceeded', fallback: true });
   f0 = fetches;
@@ -117,5 +143,5 @@ const TEMP = '지금은 정밀 맞춤 풀이가 잠시 어려워 기기 안 자�
   r = await AI.requestDeepViaProxy(input, { retryDelayMs: 0 });
   assert.equal(r.fallbackReason, 'quota_exceeded'); assert.equal(r.attempts, 1); assert.equal(fetches - f0, 1, 'deep 429 not retried');
 
-  console.log('PASS: v20 front copy hides Gemini/제미나이 (visible 0, folded legal disclosure kept), consent title/sub exact ×2, ?v=20 8 assets, providerLabel 정밀 맞춤 풀이, quota reasons (429/quota_exceeded/resource_exhausted) no-retry → sold-out wording, temporary 503 retry-once → generic wording. Zero real network.');
+  console.log('PASS: v21 front copy hides Gemini/제미나이/외부 AI (visible 0, folded legal disclosure kept), consent title/sub exact ×2, ?v=21 8 assets, providerLabel 정밀 맞춤 풀이, 429 rate_limit vs quota_exceeded vs daily_limit split, quota reasons no-retry → sold-out wording, temporary 503 retry-once → generic wording. Zero real network.');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

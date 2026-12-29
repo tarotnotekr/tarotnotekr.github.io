@@ -80,12 +80,32 @@ function safetyBlocked(q){
   }catch(err){return true;}
 }
 
+/* v21: 429 응답을 분당 제한(rate_limit)과 일일 한도 마감(quota_exceeded)으로 나눈다.
+   Worker는 분당 제한일 때 message에 '1분 뒤에 다시 시도'를, 일일 한도일 때 '오늘/내일'을 담아 준다.
+   error 코드가 같아도 message · retry_after(≤120초) · error 이름(rate_limit/daily_limit)으로 구분한다. */
+function classifyLimitReason(obj,result){
+  var err=String((obj&&obj.error)||'').toLowerCase();
+  var msg=String((obj&&(obj.message||obj.error_description||''))||'');
+  var retryAfter=0;
+  if(obj&&obj.retry_after!==undefined)retryAfter=Number(obj.retry_after)||0;
+  if(!retryAfter&&obj&&obj.retryAfter!==undefined)retryAfter=Number(obj.retryAfter)||0;
+  if(!retryAfter&&result&&result.headers&&typeof result.headers.get==='function'){
+    try{var h=result.headers.get('Retry-After'); if(h)retryAfter=Number(h)||0;}catch(e){}
+  }
+  if(/rate[_ -]?limit|too[_ -]?many/.test(err))return 'rate_limit';
+  if(retryAfter>0&&retryAfter<=120)return 'rate_limit';
+  if(/1\s*분|잠시\s*(?:몰|뒤|후)|과밀|자주\s*(?:요청|호출)|너무\s*잦/.test(msg))return 'rate_limit';
+  if(/daily|quota|resource[ _-]?exhausted/.test(err))return 'quota_exceeded';
+  if(/오늘|내일|하루|일일/.test(msg))return 'quota_exceeded';
+  return err||'quota_exceeded';
+}
+
 /* 응답 하나를 판정한다: 성공한 풀이 / 재시도할 일시 오류 / 재시도하면 안 되는 오류 */
 function classifyResponse(mode,result,text){
   var obj=null,parsed=true;
   try{obj=JSON.parse(text);}catch(e){parsed=false;}
   var status=typeof result.status==='number'?result.status:(result.ok?200:0);
-  if(status===429)return {retryable:false,reason:(obj&&obj.error)||'quota_exceeded'};
+  if(status===429)return {retryable:false,reason:classifyLimitReason(obj,result)};
   if(!result.ok){
     var reason=(obj&&obj.error)||'proxy_unavailable';
     var retryable=(status>=500||status===408)&&!/quota|rate.limit|resource.exhausted|billing|payment/i.test(reason);

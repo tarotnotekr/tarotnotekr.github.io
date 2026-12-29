@@ -351,17 +351,25 @@
   }
 
   // v20: 하루 무료 정밀 풀이 한도(429·quota_exceeded 등)로 마감된 경우와 일시 오류를 구분해 안내한다.
+  // v21: 분당 제한(rate_limit)과 일일 한도 마감(quota_exceeded)을 나눠 안내한다.
+  function isRateLimitFallback(reason) {
+    return /^rate[_ -]?limit(?:ed)?$|^too[_ -]?many/i.test(String(reason || ''));
+  }
+
   function isQuotaFallback(reason) {
-    return /quota|rate[ _-]?limit|resource[ _-]?exhausted|too[ _-]?many/i.test(String(reason || ''));
+    return /quota|daily|resource[ _-]?exhausted/i.test(String(reason || ''));
   }
 
   function aiFallbackBadge(reason) {
-    var soldOut = isQuotaFallback(reason);
-    var badge = el('p', 'ai-fallback-badge', soldOut
-      ? '오늘 무료 정밀 풀이 한도가 마감됐어요 · 내일 다시 열려요 (지금은 기본 풀이로 보여드려요)'
-      : '지금은 정밀 맞춤 풀이가 잠시 어려워 기기 안 자체 풀이로 보여드려요.');
+    var rateLimited = isRateLimitFallback(reason);
+    var soldOut = !rateLimited && isQuotaFallback(reason);
+    var badge = el('p', 'ai-fallback-badge', rateLimited
+      ? '잠시 뒤 다시 열려요 (지금은 기본 풀이로 보여드려요)'
+      : soldOut
+        ? '오늘 무료 정밀 풀이 한도가 마감됐어요 · 내일 다시 열려요 (지금은 기본 풀이로 보여드려요)'
+        : '지금은 정밀 맞춤 풀이가 잠시 어려워 기기 안 자체 풀이로 보여드려요.');
     badge.setAttribute('role', 'status');
-    badge.setAttribute('data-fallback-reason', soldOut ? 'quota_exceeded' : 'temporary');
+    badge.setAttribute('data-fallback-reason', rateLimited ? 'rate_limit' : soldOut ? 'quota_exceeded' : 'temporary');
     return badge;
   }
 

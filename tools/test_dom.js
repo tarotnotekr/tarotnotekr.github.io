@@ -178,7 +178,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   const consents0 = [...document.querySelectorAll('[data-ai-consent]')];
   assert(consents0.length === 2 && consents0.every((x) => x.type === 'checkbox' && x.checked === false), 'AI consent checkbox in both flows, unchecked by default');
   assert([...consentRows].every((r) => r.querySelector('.ai-consent').textContent.trim() === '✨ 내 고민 정밀 풀이 받기 (무료)'), 'AI consent label wording (v20)');
-  assert([...consentRows].every((r) => r.querySelector('.ai-consent-sub').textContent.trim() === '켜 두면 적은 고민에 맞춘 정밀 풀이를 받아요 (끄면 기기 안 기본 풀이)'), 'AI consent sub line wording (v20)');
+  assert([...consentRows].every((r) => r.querySelector('.ai-consent-sub').textContent.trim() === '켜 두면 AI가 적은 고민을 읽어 맞춤 풀이를 드려요 (저장 안 함)'), 'AI consent sub line wording (v21)');
   const aiMores = [...document.querySelectorAll('details.ai-consent-more')];
   assert(aiMores.length === 2 && aiMores.every((d) => d.open === false), 'AI privacy details folded by default');
   assert(aiMores.every((d) => d.querySelector('summary').textContent === '개인정보·AI 안내'), 'AI privacy summary wording');
@@ -188,8 +188,8 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   cloneNoFold.querySelectorAll('details,[hidden]').forEach((n) => n.remove());
   const plainText = cloneNoFold.textContent;
   assert(!/머신러닝|검토자|고정 안내문/.test(plainText), 'long AI warning text stays folded');
-  assert(plainText.includes('내 고민 정밀 풀이 받기') && plainText.includes('켜 두면 적은 고민에 맞춘 정밀 풀이를 받아요'), 'v20 consent card copy is visible (not folded)');
-  assert(!/Gemini|제미나이/i.test(plainText), 'v20 Gemini/제미나이 brand hidden from visible copy');
+  assert(plainText.includes('내 고민 정밀 풀이 받기') && plainText.includes('켜 두면 AI가 적은 고민을 읽어 맞춤 풀이를 드려요'), 'v21 consent card copy is visible (not folded)');
+  assert(!/외부\s*AI|Gemini|제미나이/i.test(plainText), 'v21 no 외부 AI/Gemini/제미나이 brand in visible copy');
   assert(!plainText.includes('동의해도 외부 AI로 보내지 않아요'), 'old long Gemini warning removed');
   assert(appApi.aiProxyEnabled() === false, 'AI stays off until consent checkbox is checked');
   const todayKey = appApi.dateKey();
@@ -563,6 +563,24 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
   assert(!/Gemini|제미나이/i.test($('result-deep').textContent),'v20 deep quota result shows no Gemini brand');
   click($('tab-free'));
   await sleep(10);
+
+  /* 12-c) v21 429 분당 제한 → '잠시 뒤 다시 열려요' 배지 (일일 한도 마감 문구와 구분) */
+  window.fetch=async()=>({ok:false,status:429,text:async()=>JSON.stringify({error:'quota_exceeded',fallback:true,message:'요청이 잠시 몰렸어요. 1분 뒤에 다시 시도해 주세요.'})});
+  let callsRate=0;const baseFetchRate=window.fetch;window.fetch=async(...a)=>{callsRate++;return baseFetchRate(...a);};
+  click($('free-reset'));$('q-free').value=marker;click($('deck-free').children[0]);await sleep(80);
+  assert($('result-free').querySelector('.ai-fallback-badge[data-fallback-reason="rate_limit"]'),'v21 rate-limit badge shown on per-minute 429');
+  assert($('result-free').textContent.includes('잠시 뒤 다시 열려요 (지금은 기본 풀이로 보여드려요)'),'v21 rate-limit wording');
+  assert(!$('result-free').textContent.includes('내일 다시 열려요'),'v21 rate-limit badge does not say tomorrow');
+  assert(callsRate===1,'v21 rate-limit 429 is not retried');
+  /* 12-d) v21 429 retry_after ≤ 120초 → 분당 제한으로 분류 */
+  window.fetch=async()=>({ok:false,status:429,text:async()=>JSON.stringify({error:'quota_exceeded',fallback:true,retry_after:30})});
+  click($('free-reset'));$('q-free').value=marker;click($('deck-free').children[0]);await sleep(80);
+  assert($('result-free').querySelector('.ai-fallback-badge[data-fallback-reason="rate_limit"]'),'v21 retry_after<=120s classed as rate-limit');
+  /* 12-e) v21 429 일일 한도 마감 메시지 → 오늘 마감 배지 */
+  window.fetch=async()=>({ok:false,status:429,text:async()=>JSON.stringify({error:'quota_exceeded',fallback:true,message:'오늘 무료 AI 사용이 마감됐어요. 내일 다시 열려요.'})});
+  click($('free-reset'));$('q-free').value=marker;click($('deck-free').children[0]);await sleep(80);
+  assert($('result-free').querySelector('.ai-fallback-badge[data-fallback-reason="quota_exceeded"]'),'v21 daily quota badge shown');
+  assert($('result-free').textContent.includes('오늘 무료 정밀 풀이 한도가 마감됐어요 · 내일 다시 열려요 (지금은 기본 풀이로 보여드려요)'),'v21 daily quota wording');
 
   /* 13) v17 안전 가드(무료): AI ON이어도 응급·위기 표현에는 요청 0건 + 따뜻한 위로 → 안전 안내 */
   window.TAROTNOTE_CONFIG.AI_RETRY_DELAY_MS=15;

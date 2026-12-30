@@ -140,10 +140,26 @@ globalThis.fetch = async (url, opts) => { calls.push({ url, opts }); return next
 
 // 6. upstream 429 / 500 / bad shape
 {
+  // v22: 원인이 비어 있는 Google 429는 일일 한도로 단정하지 않고 limit_unknown으로 돌려준다.
   nextFetch = async () => ({ ok: false, status: 429, text: async () => '{"error":{"code":429}}' });
   let r = await handleReading(req(validFree, ORIGIN, '2.2.2.3'), env);
   let data = await r.json();
-  assert(r.status === 429 && data.error === 'quota_exceeded' && data.fallback === true, 'upstream 429 mapped');
+  assert(r.status === 429 && data.error === 'limit_unknown' && data.fallback === true, 'upstream unknown 429 mapped to limit_unknown');
+  assert(/지연|잠시/.test(data.message) && !/오늘|내일|1\s*분/.test(data.message), 'unknown 429 message is neutral');
+
+  // v22: Google 429 QuotaFailure가 PerMinute + RetryInfo 34s → 분당 제한(rate_limit)
+  nextFetch = async () => ({ ok: false, status: 429, text: async () => JSON.stringify({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota. Please retry in 34.2s.', details: [ { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier', quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests' }] }, { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '34s' } ] } }) });
+  r = await handleReading(req(validFree, ORIGIN, '2.2.2.8'), env);
+  data = await r.json();
+  assert(r.status === 429 && data.error === 'rate_limit' && data.fallback === true && data.retry_after === 34, 'minute 429 mapped to rate_limit');
+  assert(/1\s*분/.test(data.message), 'minute 429 message says 1 minute');
+
+  // v22: Google 429 QuotaFailure가 PerDay → 일일 한도(quota_exceeded)
+  nextFetch = async () => ({ ok: false, status: 429, text: async () => JSON.stringify({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota.', details: [ { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests' }] } ] } }) });
+  r = await handleReading(req(validFree, ORIGIN, '2.2.2.9'), env);
+  data = await r.json();
+  assert(r.status === 429 && data.error === 'quota_exceeded' && data.fallback === true, 'daily 429 mapped to quota_exceeded');
+  assert(/오늘/.test(data.message) && /내일/.test(data.message), 'daily 429 message says today/tomorrow');
 
   nextFetch = async () => ({ ok: false, status: 500, text: async () => 'err' });
   r = await handleReading(req(validFree, ORIGIN, '2.2.2.4'), env);

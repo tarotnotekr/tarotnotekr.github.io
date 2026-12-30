@@ -93,11 +93,14 @@ function classifyLimitReason(obj,result){
     try{var h=result.headers.get('Retry-After'); if(h)retryAfter=Number(h)||0;}catch(e){}
   }
   if(/rate[_ -]?limit|too[_ -]?many/.test(err))return 'rate_limit';
+  // v22: 분당/일일을 판정할 수 없는 429(Google 429의 원인 불명 등)는 일일 한도로 뭉뚱그리지 않는다.
+  if(/unknown|unclear|unspecified/.test(err))return 'limit_unknown';
+  if(/daily/.test(err))return 'quota_exceeded';
   if(retryAfter>0&&retryAfter<=120)return 'rate_limit';
   if(/1\s*분|잠시\s*(?:몰|뒤|후)|과밀|자주\s*(?:요청|호출)|너무\s*잦/.test(msg))return 'rate_limit';
-  if(/daily|quota|resource[ _-]?exhausted/.test(err))return 'quota_exceeded';
+  if(/quota|resource[ _-]?exhausted/.test(err))return 'quota_exceeded';
   if(/오늘|내일|하루|일일/.test(msg))return 'quota_exceeded';
-  return err||'quota_exceeded';
+  return err||'limit_unknown';
 }
 
 /* 응답 하나를 판정한다: 성공한 풀이 / 재시도할 일시 오류 / 재시도하면 안 되는 오류 */

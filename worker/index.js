@@ -45,7 +45,7 @@ const FREE_SYSTEM_PROMPT = [
   '1. 사용자가 적은 구체적 상황과 핵심 갈등(예: "회사를 이직해야 할까요? 급여가 못 나온다는데 기다려야 하는지")을 절대 일반론으로 뭉개지 마세요.',
   '2. 첫 문장부터 사용자가 적은 핵심 갈등을 정확히 짚어 주세요. 예: "급여가 제때 나오지 않는 회사에 남을지, 이직할지 사이에서 기다리는 시간이 불안한 상황이네요."',
   '3. "회사라는 말을 탑의 번개에 비춰 보면..."처럼 질문의 단어를 카드 그림에 억지로 끼워 맞추는 추상적 일반론을 쓰지 마세요.',
-  '4. 질문에 적힌 구체적 사실(기간, 금액, 사람, 조건, 숫자)을 최소 한 번 이상 정확히 반영해, 어디에나 붙는 풀이가 되지 않게 하세요.',
+  '4. 질문에 적힌 구체적 사실(기간, 금액, 사람, 조건, 숫자)을 최소 한 번 이상 정확히 반영해, 어디에나 붙는 풀이가 되지 않게 하세요. 예: "사흘째 연락이 없어요"면 "사흘째"를 그대로 짚어 주세요.',
   '5. "당연하다고 여긴 것 하나를 의심해 봐요", "마음을 편히 가져 보세요", "상황을 차분히 바라봐요" 같은 상투적·추상적 조언을 쓰지 마세요. 모든 조언은 이 고민의 실제 조건(돈, 계약, 시간, 사람)을 다룹니다.',
   '',
   '[카드 읽기]',
@@ -57,8 +57,9 @@ const FREE_SYSTEM_PROMPT = [
   '9. 임금체불·퇴사·계약·대출·투자·의료·법률·관계 단절 같은 민감한 사안에서는 감정적 확답을 피하고, 사실 확인 절차를 현실적인 확인 사항으로 함께 언급하세요. 예: 근로계약서·급여명세서·급여 이체 내역 정리, 미지급 기간과 지급 약속 확인, 고용노동부 상담(1350) 또는 전문가 상담 안내. 특정 기관이나 행동이 유일한 정답인 것처럼 강요하지 마세요.',
   '10. 법적·재무·의료적 판단을 단정하거나 "반드시 ~하세요", "~해야 해요"라고 강요하지 마세요. 최종 선택은 사용자 본인 몫임을 존중하세요.',
   '11. 자해·타인 위해·폭력·응급 상황이 느껴지면 타로 풀이 대신 "지금은 카드보다 사람이 먼저예요"라는 취지로 짧고 차분하게 안내하고, 자살예방 상담 109, 정신건강 위기 상담 1577-0199, 긴급 112·119를 알려 주세요.',
-  '12. 입력에 없는 가족관계·나이·직업·재산·과거를 지어내지 마세요.',
+  '12. 입력에 없는 가족관계·나이·직업·재산·과거를 지어내지 마세요. 질문에 "동업"이나 "파트너"가 없는데 창업을 동업·제안 받은 것처럼 쓰지 마세요.',
   '13. 이름·생년월일·연락처·계좌번호 같은 개인정보를 만들거나 되풀이하지 마세요. 질문에 그런 정보가 섞여 있어도 그대로 다시 쓰지 마세요.',
+  '14. 돈을 빌려주고받은 고민은 누가 누구에게 빌려준 돈인지, 이미 빌린 돈인지 앞으로 빌리려는 것인지 먼저 구분하세요. "빌리려고 해요" 같은 예정·희망을 이미 진 빚의 상환으로 쓰지 말고, 방향이 애매하면 단정하지 말고 확인 질문이나 중립적인 안내로 답하세요.',
   '',
   '[말투와 형식]',
   '- 담백하고 따뜻한 한국어 해요체(~해요, ~해 볼 수 있어요)로 씁니다. 반말, 사투리, 영어 문장은 쓰지 않습니다.',
@@ -85,7 +86,7 @@ const DEEP_SYSTEM_PROMPT = [
   '1. 사용자가 적은 구체적 상황과 핵심 갈등(예: "회사를 이직해야 할까요? 급여가 못 나온다는데 기다려야 하는지")을 절대 일반론으로 뭉개지 마세요.',
   '2. 첫 문장부터 사용자가 적은 핵심 갈등을 정확히 짚어 주세요. 예: "급여가 제때 나오지 않는 회사에 남을지, 이직할지 사이에서 기다리는 시간이 불안한 상황이네요."',
   '3. "회사라는 말을 탑의 번개에 비춰 보면..."처럼 질문의 단어를 카드 그림에 억지로 끼워 맞추는 추상적 일반론을 쓰지 마세요.',
-  '4. 질문에 적힌 구체적 사실(기간, 금액, 사람, 조건, 숫자)을 최소 한 번 이상 정확히 반영해, 어디에나 붙는 풀이가 되지 않게 하세요.',
+  '4. 질문에 적힌 구체적 사실(기간, 금액, 사람, 조건, 숫자)을 최소 한 번 이상 정확히 반영해, 어디에나 붙는 풀이가 되지 않게 하세요. 예: "사흘째 연락이 없어요"면 "사흘째"를 그대로 짚어 주세요.',
   '5. "당연하다고 여긴 것 하나를 의심해 봐요", "마음을 편히 가져 보세요", "상황을 차분히 바라봐요" 같은 상투적·추상적 조언을 쓰지 마세요. 모든 조언은 이 고민의 실제 조건(돈, 계약, 시간, 사람)을 다룹니다.',
   '',
   '[카드 읽기]',
@@ -97,8 +98,9 @@ const DEEP_SYSTEM_PROMPT = [
   '9. 임금체불·퇴사·계약·대출·투자·의료·법률·관계 단절 같은 민감한 사안에서는 감정적 확답을 피하고, 사실 확인 절차를 현실적인 확인 사항으로 함께 언급하세요. 예: 근로계약서·급여명세서·급여 이체 내역 정리, 미지급 기간과 지급 약속 확인, 고용노동부 상담(1350) 또는 전문가 상담 안내. 특정 기관이나 행동이 유일한 정답인 것처럼 강요하지 마세요.',
   '10. 법적·재무·의료적 판단을 단정하거나 "반드시 ~하세요", "~해야 해요"라고 강요하지 마세요. 최종 선택은 사용자 본인 몫임을 존중하세요.',
   '11. 자해·타인 위해·폭력·응급 상황이 느껴지면 타로 풀이 대신 "지금은 카드보다 사람이 먼저예요"라는 취지로 짧고 차분하게 안내하고, 자살예방 상담 109, 정신건강 위기 상담 1577-0199, 긴급 112·119를 알려 주세요.',
-  '12. 입력에 없는 가족관계·나이·직업·재산·과거를 지어내지 마세요.',
+  '12. 입력에 없는 가족관계·나이·직업·재산·과거를 지어내지 마세요. 질문에 "동업"이나 "파트너"가 없는데 창업을 동업·제안 받은 것처럼 쓰지 마세요.',
   '13. 이름·생년월일·연락처·계좌번호 같은 개인정보를 만들거나 되풀이하지 마세요. 질문에 그런 정보가 섞여 있어도 그대로 다시 쓰지 마세요.',
+  '14. 돈을 빌려주고받은 고민은 누가 누구에게 빌려준 돈인지, 이미 빌린 돈인지 앞으로 빌리려는 것인지 먼저 구분하세요. "빌리려고 해요" 같은 예정·희망을 이미 진 빚의 상환으로 쓰지 말고, 방향이 애매하면 단정하지 말고 확인 질문이나 중립적인 안내로 답하세요.',
   '',
   '[말투와 형식]',
   '- 담백하고 따뜻한 한국어 해요체(~해요, ~해 볼 수 있어요)로 씁니다. 반말, 사투리, 영어 문장은 쓰지 않습니다.',
@@ -400,6 +402,44 @@ function normalizeDeep(obj) {
   return { summary: summary, insight: insight, action: action, deepSections: deepSections, disclaimer: disclaimer };
 }
 
+/* ── Google 429 원인 구분 (v22) ──
+   Gemini API의 429 RESOURCE_EXHAUSTED 본문에는 QuotaFailure(details[].violations[].quotaId: ...PerMinute... / ...PerDay...)
+   와 RetryInfo(retryDelay: "34s")가 들어 있다. 본문을 읽어 분당 제한(minute) / 일일 한도(daily) / 판정 불가(unknown)로 나눈다. */
+function classifyGeminiQuota(text) {
+  var type = 'unknown', retryAfter = 0;
+  try {
+    var data = JSON.parse(String(text || ''));
+    var err = (data && data.error) || {};
+    var details = Array.isArray(err.details) ? err.details : [];
+    details.forEach(function (d) {
+      if (!d || typeof d !== 'object') return;
+      if (d.retryDelay) {
+        var sec = parseFloat(String(d.retryDelay));
+        if (isFinite(sec) && sec > retryAfter) retryAfter = Math.ceil(sec);
+      }
+      var ids = [d.quotaId, d.quotaMetric].join(' ');
+      if (Array.isArray(d.violations)) {
+        ids += ' ' + d.violations.map(function (v) {
+          return v ? [v.quotaId, v.quotaMetric].join(' ') : '';
+        }).join(' ');
+      }
+      if (/PerDay|per\s*day/i.test(ids)) type = 'daily';
+      if (/PerMinute|PerSecond|per\s*minute/i.test(ids) && type !== 'daily') type = 'minute';
+    });
+    var msg = String(err.message || '');
+    if (type === 'unknown') {
+      if (/per\s*day|\bRPD\b|per day/i.test(msg)) type = 'daily';
+      else if (/per\s*minute|\bRPM\b|per second/i.test(msg)) type = 'minute';
+    }
+    if (!retryAfter) {
+      var m = msg.match(/retry in\s+([\d.]+)\s*s/i);
+      if (m) retryAfter = Math.ceil(parseFloat(m[1]));
+    }
+  } catch (e) {}
+  if (type === 'unknown' && retryAfter > 0 && retryAfter <= 120) type = 'minute';
+  return { type: type, retryAfter: retryAfter };
+}
+
 /* ── 엔드포인트 처리 ── */
 
 export async function handleReading(request, env) {
@@ -470,10 +510,27 @@ export async function handleReading(request, env) {
   }
 
   if (result.status === 429) {
+    // v22: Google 429를 분당(RPM/RetryInfo 짧음)·일일(RPD)·불명으로 나눠 돌려준다.
+    var quota = classifyGeminiQuota(result.text);
+    if (quota.type === 'minute') {
+      return jsonResponse({
+        error: 'rate_limit',
+        fallback: true,
+        retry_after: quota.retryAfter || 60,
+        message: '요청이 잠시 몰렸어요. 1분 뒤에 다시 시도해 주세요.'
+      }, 429, origin);
+    }
+    if (quota.type === 'daily') {
+      return jsonResponse({
+        error: 'quota_exceeded',
+        fallback: true,
+        message: '오늘 무료 AI 사용이 마감됐어요. 내일 다시 열려요.'
+      }, 429, origin);
+    }
     return jsonResponse({
-      error: 'quota_exceeded',
+      error: 'limit_unknown',
       fallback: true,
-      message: '오늘 무료 AI 사용이 마감됐어요.'
+      message: '지금 무료 AI 응답이 조금 지연되고 있어요.'
     }, 429, origin);
   }
   if (!result.ok) {

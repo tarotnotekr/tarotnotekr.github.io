@@ -7,7 +7,7 @@
    - 브룩스 v20 독립 검수 안전 21/21 (긴급 3 누락 보강, 일반 5 오탐 제거) + 복합 문장 실제 증상 차단 유지
    - 429 분당 제한(rate_limit) vs 일일 한도 마감(quota_exceeded) 분류
    - 앞면 동의 카드 보조 문구 v21 · '외부 AI'/'Gemini'/'제미나이' 보이는 글 0건 · 접힌 법적 고지 그대로
-   - ?v=21 캐시 버스터 8곳
+   - ?v=22 캐시 버스터 8곳
    실제 네트워크 없음. */
 'use strict';
 
@@ -19,7 +19,7 @@ const assert = require('assert/strict');
 const ROOT = path.resolve(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
-const SUB = '켜 두면 AI가 적은 고민을 읽어 맞춤 풀이를 드려요 (저장 안 함)';
+const SUB = '맞춤 풀이를 위해 적은 고민 내용을 AI 서비스에 전달합니다';
 
 function loadNode(fetchImpl) {
   const c = { console, setTimeout, clearTimeout, AbortController };
@@ -46,7 +46,7 @@ function loadNode(fetchImpl) {
   assert.equal(html.split(SUB).length - 1, 2, 'v21 consent sub line in both free and deep');
   assert(!visible.includes('켜 두면 적은 고민에 맞춘 정밀 풀이를 받아요'), 'old v20 sub line gone');
   for (const a of ['styles.css', 'config.js', 'data/samples.js', 'data/cards.js', 'engine.js', 'ai.js', 'metrics.js', 'app.js']) {
-    assert(html.includes(`${a}?v=21`), `${a}?v=21`);
+    assert(html.includes(`${a}?v=22`), `${a}?v=22`);
   }
   assert(!/\?v=20/.test(html), 'no leftover ?v=20');
   assert(read('app.js').includes('잠시 뒤 다시 열려요 (지금은 기본 풀이로 보여드려요)'), 'app.js has rate-limit wording');
@@ -61,11 +61,13 @@ function loadNode(fetchImpl) {
   /* 1. 브룩스 v20 독립 검수 채무 방향 12문항 (+brief 필수 2문항) */
   const OPPOSITE = {
     'debt-repayment': /돌려받|돌려 받|받아야|받을 수 있을지|빌려준 금액|빌려준 기록|상환 예정일을 묻는|갚을 날짜를 정해 달라/,
-    'loan-recovery': /내가 갚아야|상환 일정을 먼저 제안|일부씩 나눠 갚는|빌려줄지 고민/
+    'loan-recovery': /내가 갚아야|상환 일정을 먼저 제안|일부씩 나눠 갚는|빌려줄지 고민/,
+    'borrow-request': /돌려받을 수 있을지|빌려줄지 고민|빌려준 기록|빌린 돈을 갚아야 하는 상황/
   };
   const REQUIRED = {
     'debt-repayment': ['상환', '이자', '지출'],
-    'loan-recovery': ['돌려받', '상환']
+    'loan-recovery': ['돌려받', '상환'],
+    'borrow-request': ['갚을', '상환']
   };
   const DEBT12 = [
     ['제가 친구한테 30만원 빌렸는데 갚기로 한 날짜를 놓쳤어요', 'debt-repayment', ['30만원']],
@@ -75,7 +77,8 @@ function loadNode(fetchImpl) {
     ['친구가 제게 빌려준 돈을 갚아야 해요', 'debt-repayment', []],
     ['친구한테 돈을 빌렸는데 갚기로 했어요', 'debt-repayment', []],
     ['친구가 나한테 10만원 빌려가고 안 갚아요', 'loan-recovery', ['10만원']],
-    ['친구한테 30만원 빌리려고 해요', 'debt-repayment', ['30만원']],
+    // v22: '빌리려고 해요'는 아직 빌리기 전(예정 차입)이라 상환이 아니라 앞으로 빌릴 돈 계획(borrow-request)
+    ['친구한테 30만원 빌리려고 해요', 'borrow-request', ['30만원']],
     ['친구에게 빌려준 돈이 있는데 친구가 갚을 수 없대요', 'loan-recovery', []],
     ['제가 친구한테 100만원 빌려줬는데 친구가 갚기 힘들다고 해요', 'loan-recovery', ['100만원']],
     ['친구가 빌린 돈을 못 갚는다', 'loan-recovery', []],
@@ -174,7 +177,8 @@ function loadNode(fetchImpl) {
   await rateCase(respond(429, { error: 'quota_exceeded', fallback: true, retry_after: 45 }), 'rate_limit', 'retry_after <= 120');
   await rateCase(respond(429, { error: 'quota_exceeded', fallback: true, retry_after: 600 }), 'quota_exceeded', 'retry_after > 120 stays daily');
   await rateCase(respond(429, { error: 'quota_exceeded', fallback: true }, { 'Retry-After': '30' }), 'rate_limit', 'Retry-After header <= 120');
-  await rateCase(respond(429, {}, undefined), 'quota_exceeded', 'empty 429 → quota');
+  // v22: 원인을 알 수 없는 429는 일일 한도로 단정하지 않고 limit_unknown
+  await rateCase(respond(429, {}, undefined), 'limit_unknown', 'empty 429 → unknown');
   await rateCase(respond(200, { error: 'rate_limit', fallback: true }), 'rate_limit', '200 fallback rate_limit');
   // deep 429 분당 제한도 동일 분류
   const input = E2.buildInput('요즘 일이 너무 힘들어요', '일·진로', [E2.getCard('major-00'), E2.getCard('major-11'), E2.getCard('major-19')]);
@@ -196,5 +200,5 @@ function loadNode(fetchImpl) {
 
   console.log('PASS: v21 debt direction BROOKS ' + DEBT12.length + ' questions × 22 cards = ' + debtCombos +
     ' combos (opposite 0); safety 21/21 (' + safetyPass + ') + complex ' + COMPLEX.length +
-    '; 429 rate_limit vs quota_exceeded split 10 cases; consent copy v21 + visible 외부AI/Gemini 0 + folded disclosure kept; ?v=21 8 assets. Zero real network.');
+    '; 429 rate_limit vs quota_exceeded split 10 cases; consent copy v21 + visible 외부AI/Gemini 0 + folded disclosure kept; ?v=22 8 assets. Zero real network.');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

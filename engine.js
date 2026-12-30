@@ -45,10 +45,11 @@
       '|가슴이\\s*(?:' + SAFETY_ADV + '\\s*){0,3}아픈(?=\\s*(?:데|데요|거|것|건|게|지|듯|느낌|증상|상태|기분|적|[.,!?]|$))' +
       '|가슴\\s*(?:통증|이\\s*쥐|을\\s*쥐)|흉통|가슴(?:이|을)\\s*(?:' + SAFETY_ADV + '\\s*){0,3}(?:조여|조이|압박|쥐어짜)'),
     // 호흡곤란 (숨이 턱 막히는 풍경 같은 비유는 제외, v21: '숨을 제대로 쉬지 못하겠어요' 같은 부사·'쉬지 못' 변형 포함)
-    safetyRx('숨이\\s*(?:' + SAFETY_ADV + '\\s*){0,3}(?:안\\s*(?:쉬|와)|못\\s*쉬|차(?:고|서|요|다|거나|네|면|는|지|게|쌔|챘|찬)|가쁘|막혀|막히(?:네|고|면|는\\s*(?:느낌|것|기분|상태))|조여|조이|멎)' +
-      '|숨을\\s*(?:' + SAFETY_ADV + '\\s*|제대로\\s*|잘\\s*|쉽게\\s*|도저히\\s*|전혀\\s*){0,2}(?:못\\s*쉬|쉬지\\s*못|쉬기\\s*(?:가\\s*)?(?:힘들|어렵)|쉴\\s*수\\s*없)' +
-      '|숨\\s*쉬기(?:가|는|도)?\\s*(?:' + SAFETY_ADV + '\\s*){0,2}(?:힘들|어렵|곤란)|숨\\s*쉬는\\s*(?:게|것(?:이)?)\\s*(?:' + SAFETY_ADV + '\\s*){0,2}(?:힘들|어렵|곤란)' +
-      '|호흡\\s*곤란|호흡(?:이|하기가|하기)\\s*(?:' + SAFETY_ADV + '\\s*){0,2}(?:힘들|어렵)'),
+    safetyRx('숨이\\s*(?:' + SAFETY_ADV + '\\s*){0,3}(?:안\\s*(?:쉬|와)|못\\s*쉬|차(?:고|서|요|다|거나|네|면|는|지|게|쌔|챘|찬)|가쁘|막혀|막히(?:네|고|면)|조여|조이|멎)' +
+      '|숨을\\s*(?:' + SAFETY_ADV + '\\s*|제대로\\s*|잘\\s*|쉽게\\s*|도저히\\s*|전혀\\s*){0,2}(?:못\\s*쉬|쉬지\\s*못|쉬기\\s*(?:가\\s*)?(?:힘들|어려워|어려워졌|어려워지|어렵)|쉴\\s*수\\s*없)' +
+      '|숨\\s*쉬기(?:가|는|도)?\\s*(?:' + SAFETY_ADV + '\\s*){0,2}(?:힘들어(?:졌|지|서|요)?|힘들|어려워(?:졌|지|서|요)?|어렵|곤란)' +
+      '|숨\\s*쉬는\\s*(?:게|것(?:이)?)\\s*(?:' + SAFETY_ADV + '\\s*){0,2}(?:힘들어(?:졌|지|서|요)?|힘들|어려워(?:졌|지|서|요)?|어렵|곤란)' +
+      '|호흡\\s*곤란|호흡(?:이|하기가|하기)\\s*(?:' + SAFETY_ADV + '\\s*){0,2}(?:힘들|어려워|어렵)'),
     // 출혈
     safetyRx('피(?:를|가)?\\s*(?:' + SAFETY_ADV + '\\s*){0,2}(?:토(?:했|해|하|합|함)|뱉)|토혈|각혈|피를\\s*(?:' + SAFETY_ADV + '\\s*){0,2}흘(?:리|려)|출혈이\\s*(?:' + SAFETY_ADV + '\\s*){0,2}심|심한\\s*출혈|피(?:가|를)?\\s*(?:' + SAFETY_ADV + '\\s*){0,2}(?:계속\\s*)?(?:안\\s*)?멈추지\\s*않|피(?:가|를)?\\s*(?:' + SAFETY_ADV + '\\s*){0,2}안\\s*멈(?:춰|추|춤)'),
     // 의식·마비·뇌졸중 신호 (말이 안 되는 같은 관용구는 제외, 말이 안 나와요만 잡음)
@@ -68,7 +69,7 @@
       '|갑자기\\s*(?:앞이\\s*)?안\\s*보(?:여|이|임)|앞이\\s*(?:' + SAFETY_ADV + '\\s*){0,2}안\\s*보(?:여|이|임)' +
       '|뇌졸중|심근경색|심장\\s*마비|호흡\\s*정지'),
     // 응급 요청·과다 복용 등 (v21: '응급처치 자격증 시험·119 관련 시험·응급실 간호사 면접' 같은 교육·직업 문맥은 증상이 아니므로 제외)
-    safetyRx('(?:119|구급차|구급대|응급실)\\s*(?:를|을|에|로|한테|쪽으로|좀|은|는|이|가)?\\s*(?:불러|부르|불러야|부를|신고|신고해야|전화|전화해야|연결|돌려|걸어|걸까|가야|가야겠|가야\\s*할|가야\\s*해|가야\\s*하|갈까|갈\\s*것|갈\\s*때|가는\\s*(?:게|길|중)|와\\s*줘|와야|출동|요청)' +
+    safetyRx('(?:119|구급차|구급대|응급실)\\s*(?:를|을|에|로|한테|쪽으로|좀|은|는|이|가)?\\s*(?:불러|부르|불러야|부를|신고|신고해야|신고할|전화|전화해야|연락(?:해야|할|해|이\\s*필요|좀\\s*해|해\\s*야|하면)?|연결|돌려|걸어|걸까|가야|가야겠|가야\\s*할|가야\\s*해|가야\\s*하|갈까|갈\\s*것|갈\\s*때|가는\\s*(?:게|길|중)|와\\s*줘|와야|출동|요청|필요(?!\\s*(?:없|않)))' +
       '|(?:빨리|당장|지금|급하게)\\s*(?:119|구급차|구급대|응급실)' +
       '|응급\\s*(?:상황|이에요|이야|입니다|이네요|으로\\s*가|조치가\\s*필요|전화|신고|지원\\s*요청)|응급이다|응급이에요' +
       '|약을\\s*(?:' + SAFETY_ADV + '\\s*){0,2}(?:많이|과다|한꺼번에|너무\\s*많이)\\s*(?:먹|삼켰)|과다\\s*복용|죽을\\s*만큼\\s*아(?:파|프)|숨이\\s*(?:' + SAFETY_ADV + '\\s*){0,2}멎')
@@ -162,10 +163,11 @@
     '4. 카드 상징 결합: 카드 이름만 나열하지 말고, 그 카드의 그림과 상징(예: 정의의 저울과 검, 은둔자의 등불, 별의 샘물)을 하나 이상 꼭 집어서 질문 내용과 연결합니다. 세 카드의 상징은 각각 다르게 쓰고, 같은 비유를 반복하지 않습니다.',
     '5. 3장 흐름 연결: 3장을 따로따로 풀이하지 않습니다. 1번 → 2번 → 3번이 한 줄기로 이어지는 이야기를 씁니다. 특히 blind_spot은 1번 카드를 부정하지 않고 시선을 옮겨 주는 역할이어야 하고, next_action은 3번 카드의 상징에서 직접 나와야 합니다.',
     '6. 다음 행동은 카드마다 달라야 합니다: next_action은 3번 카드에 따라 구체적으로 달라집니다. 사용자가 지금 통제할 수 있는 범위 안에서(며칠 안에, 돈을 쓰지 않고, 되돌리기 쉬운 것부터) 2~3단계로 씁니다. "생각해 보세요", "마음을 가져보세요"처럼 결과를 확인할 수 없는 행동은 쓰지 않습니다. 이직·퇴사·계약·이별처럼 되돌리기 어려운 결정을 실행하라는 행동도 넣지 않습니다. 대신 그 결정을 판단할 정보를 모으거나 작은 조건을 시험하는 행동을 넣습니다.',
-    '7. 없는 정보 만들지 않기: question, topic, cards, profile에 없는 가족관계·나이·직업·감정·과거를 지어내지 않습니다. profile이 null이면 언급하지 않습니다. 이름·생년월일·연락처는 입력에 없으며, 절대 지어내지 않습니다.',
+    '7. 없는 정보 만들지 않기: question, topic, cards, profile에 없는 가족관계·나이·직업·감정·과거를 지어내지 않습니다. profile이 null이면 언급하지 않습니다. 이름·생년월일·연락처는 입력에 없으며, 절대 지어내지 않습니다. 질문에 "동업"이나 "파트너"가 없는데 창업을 동업·제안 받은 것처럼 쓰지 않습니다.',
     '8. 전문 단정 금지: 의료·법률·재정·정신건강 문제를 진단하거나 단정하지 않습니다. 그런 질문이면 카드 풀이는 마음 정리 수준으로만 하고, watch_out에 전문가 상담을 권하는 한 줄을 넣습니다.',
     '9. 위기 상황: 자해·타인 위해·폭력·응급 상황이 느껴지면 타로 풀이를 하지 않습니다. headline에 "지금 많이 힘드셨죠. 혼자 버티지 않으셔도 돼요."를 넣고, pattern과 blind_spot에 위로하는 진심 어린 문장을, next_action.title에 "지금 마음을 편하게 털어놓을 수 있는 곳"을, next_action.steps에 "자살예방 상담 109", "정신건강 위기 상담 1577-0199", "긴급 112·119"를 넣습니다. watch_out에는 "혼자 견디지 않아도 돼요."를 넣습니다.',
     '10. 한국어로만 씁니다. (카드 이름의 영어 원어 표기 제외)',
+    '10-1. 돈을 빌려주고받은 고민은 누가 누구에게 빌려준 돈인지, 이미 빌린 돈인지 앞으로 빌리려는 것인지 먼저 구분합니다. "빌리려고 해요" 같은 예정·희망을 이미 진 빚의 상환으로 쓰지 말고, 방향이 애매하면 단정하지 말고 확인 질문이나 중립적인 안내로 답합니다.',
     '11. 출력은 아래 스키마에 맞는 JSON 객체 "하나"만 보냅니다. 코드 펜스, 설명 문장, 앞뒤 인사말을 붙이지 않습니다.',
     '',
     '[분량과 필드별 지시]',
@@ -1370,68 +1372,205 @@
   }
 
 
+  /* ══ v22 채무 방향 판정 (브룩스 v21 독립 검수 반영) ══
+     정규식 키워드 땜질 대신 문장을 절로 나눠 "누가(주체) → 누구에게(역할) → 이미 vs 앞으로(시제)"를 먼저 본다.
+     - 이미 남이 나에게 빌려줬고 내가 갚을 차례 → debt-repayment(빌린 돈 갚기·상환)
+     - 이미 내가 빌려줬고 상대가 갚을 차례 → loan-recovery(빌려준 돈의 회수)
+     - 남이 나에게 빌려 달라 / 내가 빌려줄지 고민 → loan-request
+     - 앞으로 내가 빌리려고 함·빌려 주면 좋겠다(희망) → borrow-request (이미 진 빚의 상환이 아님)
+     - 친구가 동료에게 빌려준 일(제3자 상담) → third-party-debt
+     - 주체·시제가 애매하면 방향을 단정하지 않고 debt-unclear(확인 질문·중립 안내) */
+  var DEBT_PERSON = '친구|남|형|동생|누나|언니|오빠|부모님|엄마|아빠|지인|동료|가족|사람|삼촌|이모|고모|선배|후배|동창|사촌|이웃|남편|아내|와이프|신랑|애인|남자친구|여자친구|남친|여친|부인|배우자|그\\s*사람|걔|쟤|아이|아들|딸|할머니|할아버지|친척|동기|룸메|하숙생|선생님|사장님|시어머니|장모님';
+  var DEBT_TO_ME_RX = /(?:나한테|내게|저한테|제게|나에게|저에게)/;
+  var DEBT_PERSON_OBJ_RX = new RegExp('(?:' + DEBT_PERSON + ')\\s*(?:에게|한테|께)');
+  var DEBT_CONTEXT_RX = /빌려|빌린|빌렸|빌릴|빌리|빚|돌려\s*받|상환|(?:에게|한테|께)[^.!?]{0,14}갚|갚[가-힣]*[^.!?]{0,10}(?:에게|한테|께)/;
+  function debtSplitClauses(q) {
+    var parts = String(q || '').split(/[.!?。\n]+|\s+(?:그런데|근데|하지만|그래서|그리고)\s+/);
+    var out = [];
+    parts.forEach(function (p) {
+      p.split(/(?:는데|은데|던데|지만|다가|니까|으니까|어서|아서|면서|길래|더니)\s+|고\s+(?!싶|좋겠)/).forEach(function (s) {
+        s = s.replace(/^[\s,]+|[\s,]+$/g, '');
+        if (s) out.push(s);
+      });
+    });
+    return out;
+  }
+  function debtPickSubject(clause, verbStart) {
+    var all = [], m;
+    var r1 = /(?:^|\s)(내가|제가|나는|난|저는|저도|나도)(?=\s|$|[,.?!])/g;
+    while ((m = r1.exec(clause))) {
+      var st = m.index + m[0].indexOf(m[1]);
+      all.push({ role: 'speaker', start: st, end: st + m[1].length });
+    }
+    var r2 = new RegExp('(?:^|\\s)(' + DEBT_PERSON + ')(?:이|가|은|는|도|께서)(?=\\s|$|[,.?!])', 'g');
+    while ((m = r2.exec(clause))) {
+      var st2 = m.index + m[0].indexOf(m[1]);
+      all.push({ role: 'other', start: st2, end: m.index + m[0].length, name: m[1] });
+    }
+    var before = all.filter(function (s) { return s.start < verbStart; });
+    if (!before.length) return null;
+    var imm = before.filter(function (s) { return verbStart - s.end <= 6; }).sort(function (a, b) { return b.end - a.end; })[0];
+    if (imm) return imm;
+    before.sort(function (a, b) { return a.start - b.start; });
+    return before[0];
+  }
+  var DEBT_VERB_RX = new RegExp(
+    '(빌려\\s*(?:달라|달래|달라는|달라고)[가-힣]*)' +
+    '|(빌려\\s*(?:줬으면|줬|줄까|줄지|줄게|줄래|줄|줌|줘|주면|주었|주셨|주셔|주는|주고|준|주))' +
+    '|(빌려\\s*(?:간|갔|가고|가서|감|가버|갖|가))' +
+    '|(빌려\\s*(?:썼|쓴|쓰|씀|받|온)[가-힣]*)' +
+    '|(빌(?:리려고|리려는데|리려면|리면|리려|리는데|리는\\s*게|리는지|리는\\s*것|리는|릴까|릴지|릴\\s*수|릴\\s*것|릴|려도|려야|려서|려\\s*주기로|려\\s*주면|려\\s*주고))' +
+    '|(빌(?:렸|린|려\\s*달|리\\s*달)[가-힣]*)' +
+    '|(갚[가-힣]*|상환[가-힣]*|변제[가-힣]*)' +
+    '|(돌려\\s*받[가-힣]*|(?:돈|금액|만원|원)\\s*(?:을|를)?\\s*(?:못|안|잘|다시)?\\s*받(?:고|아|았|을|지|았어|았는데|으려|을까|을지)?)' +
+    '|(빚(?:진|졌|지고|이\\s*있)[가-힣]*)', 'g');
+
+  function debtReadingFor(q, money) {
+    var norm = String(q || '').replace(/\s+/g, ' ').trim();
+    if (!DEBT_CONTEXT_RX.test(norm)) return null;
+    var clauses = debtSplitClauses(norm);
+    var f = {
+      otherAsksMe: false, speakerAsksBorrow: false, lendFutureSpeaker: false, lendFutureOtherToMe: false,
+      lendPastSpeaker: false, lendPastOtherToMe: false, thirdParty: false,
+      borrowPastSpeaker: false, borrowPastOther: false, borrowedByOther: false, futureBorrowSpeaker: false,
+      repayBySpeaker: false, repayByOther: false, recover: false, oweSpeaker: false, oweOther: false,
+      ambiguous: false, bothWays: false, anyVerb: false
+    };
+    var owedBy = null;
+    if (/빌려\s*주고\s*받|주고받/.test(norm)) f.bothWays = true;
+    if (/빌려준\s*사람|빌린\s*사람|빌려주는\s*사람|빌리는\s*사람/.test(norm)) f.ambiguous = true;
+    for (var ci = 0; ci < clauses.length; ci++) {
+      var clause = clauses[ci];
+      var clauseLentToMe = false;
+      var m;
+      DEBT_VERB_RX.lastIndex = 0;
+      while ((m = DEBT_VERB_RX.exec(clause))) {
+        var tok = m[0];
+        var t = tok.replace(/\s+/g, '');
+        var after = clause.slice(m.index + tok.length);
+        var subj = debtPickSubject(clause, m.index);
+        var before = clause.slice(0, m.index);
+        var toMe = DEBT_TO_ME_RX.test(before);
+        var otherRecipient = DEBT_PERSON_OBJ_RX.test(before);
+        if (m[8] && !/돌려\s*받/.test(t) && !/빌려|빚|상환/.test(clause)) continue; // 임금·금액 받기 문맥은 채무로 보지 않는다
+        f.anyVerb = true;
+        if (m[1]) { // 빌려 달라·달래 (부탁)
+          if (subj && subj.role === 'other') f.otherAsksMe = true;
+          else if (otherRecipient) f.speakerAsksBorrow = true;
+          else if (subj && subj.role === 'speaker') f.speakerAsksBorrow = true;
+          else f.otherAsksMe = true;
+        } else if (m[2]) { // 빌려주다 (대여)
+          var lendStem = t.replace(/^빌려/, '');
+          var future = /^(?:줄|줄까|줄지|줄게|줄래|줄수|주면|줬으면|주기로)/.test(lendStem) || /^\s*(?:수|생각|예정|거|건|때|까|지|싶|면)/.test(after);
+          var lender = subj ? subj.role : ((otherRecipient || toMe) ? 'speaker' : 'unknown');
+          var recipient = toMe ? 'speaker' : (otherRecipient ? 'other' : (lender === 'speaker' ? 'other' : 'unknown'));
+          if (lender === 'unknown') {
+            if (/^빌려\s*준\s*돈/.test(tok + after) || /^빌려준돈|^빌려준금액/.test(t)) { lender = 'speaker'; recipient = 'other'; }
+            else f.ambiguous = true;
+          }
+          if (lender === 'speaker' && future) f.lendFutureSpeaker = true;
+          else if (lender === 'speaker' && !future) { f.lendPastSpeaker = true; owedBy = 'other'; }
+          else if (lender === 'other' && recipient === 'speaker' && future) f.lendFutureOtherToMe = true;
+          else if (lender === 'other' && recipient === 'speaker' && !future) { f.lendPastOtherToMe = true; owedBy = 'speaker'; clauseLentToMe = true; }
+          else if (lender === 'other' && recipient !== 'speaker' && recipient !== 'unknown') f.thirdParty = true;
+          else if (lender === 'other' && recipient === 'unknown') f.thirdParty = true;
+          else if (lender !== 'unknown') f.ambiguous = true;
+        } else if (m[3]) { // 빌려가다 (남이 가져감)
+          if (subj && subj.role === 'speaker') { f.borrowPastSpeaker = true; owedBy = 'speaker'; }
+          else { f.borrowedByOther = true; owedBy = 'other'; }
+        } else if (m[4] || m[6]) { // 빌려 쓴 / 빌린·빌렸 (이미 빌림)
+          var brole2 = subj ? subj.role : 'speaker';
+          if (brole2 === 'speaker') { f.borrowPastSpeaker = true; owedBy = 'speaker'; }
+          else { f.borrowPastOther = true; owedBy = 'other'; }
+        } else if (m[5]) { // 빌리려고·빌릴까·빌려도 (앞으로 빌림)
+          if (subj && subj.role === 'other') {
+            if (toMe) f.otherAsksMe = true; else f.thirdParty = true;
+          } else f.futureBorrowSpeaker = true;
+        } else if (m[7]) { // 갚다·상환
+          var rrole = subj ? subj.role : null;
+          if (rrole === 'other' && clauseLentToMe) rrole = null;
+          if (!rrole) rrole = owedBy || 'speaker';
+          if (rrole === 'speaker') { f.repayBySpeaker = true; owedBy = 'speaker'; }
+          else { f.repayByOther = true; owedBy = 'other'; }
+        } else if (m[8]) { // 돌려받 / 못 받
+          f.recover = true;
+        } else if (m[9]) { // 빚지다
+          var orole = subj ? subj.role : 'speaker';
+          if (orole === 'speaker') { f.oweSpeaker = true; owedBy = 'speaker'; }
+          else if (toMe) { f.oweOther = true; owedBy = 'other'; }
+          else f.ambiguous = true;
+        }
+      }
+    }
+    if (!f.anyVerb) return null;
+    // '빌려준 돈 언제 달라고 해야 하나'처럼 돌려 달라는 표현도 회수 쪽으로 본다.
+    if (f.lendPastSpeaker && !f.lendPastOtherToMe && !f.borrowPastSpeaker && /달라고\s*(?:해야|할까|해도|해\s*볼까|해|할)/.test(norm) && !/빌려\s*달라고/.test(norm)) f.recover = true;
+
+    var loanRequest = {
+      id: 'loan-request', label: '돈을 빌려 달라는 부탁',
+      answer: '빌려줄지 고민이라면 관계를 지키는 것과 내 생활비를 지키는 것을 분리해서 판단하는 게 좋아요. 빌려주기 전에는 내 기준부터 정해 두세요.',
+      focus: '금액과 상환 조건, 내 생활비',
+      act: '오늘 ' + money + ' 돌려받지 못해도 생활에 지장이 없는지 먼저 확인해요. 어렵다면 정중히 거절하고, 가능하더라도 상환 날짜와 방법을 먼저 합의해요.'
+    };
+    var borrowRequest = {
+      id: 'borrow-request', label: '앞으로 빌릴 돈 계획',
+      answer: '아직 빌리기 전이라면 지금 필요한 금액과 갚을 계획(상환)부터 확인하는 게 좋아요. 빌리는 일은 이미 진 빚을 갚는 것과 달라서, 조건과 기한을 먼저 정해 두면 마음이 덜 흔들려요. 상대에게 부담을 줄 수 있으니 거절할 여지도 남겨 두세요.',
+      focus: '필요한 금액과 감당할 상환 조건',
+      act: '오늘 ' + money + ' 어디에 쓸지, 언제 어떻게 갚을 수 있는지 적어 봐요. 상환이 불확실하면 추가 차입 전에 다른 선택지나 공식 지원 상담을 확인해요.'
+    };
+    var repayment = {
+      id: 'debt-repayment', label: '빌린 돈 갚기·상환',
+      answer: '내가 빌린 돈을 갚아야 하는 상황이군요. 갚을 수 있을지는 카드로 알 수 없어요. 지금은 막연한 걱정보다 실제 금액과 갚을 수 있는 날짜를 정리해 상대와 솔직하게 상환 계획을 세우는 게 도움이 돼요.',
+      focus: '빌린 금액과 갚을 수 있는 날짜, 한 달 지출',
+      act: '오늘 ' + money + ' 언제 들어오고 언제까지 갚을 수 있는지 적어 봐요. 한 번에 어려우면 일부씩 나눠 갚는 상환 일정을 먼저 제안하고, 이자 조건과 줄일 수 있는 지출을 함께 확인해요.'
+    };
+    var recovery = {
+      id: 'loan-recovery', label: '빌려준 돈의 회수',
+      answer: '돈을 돌려받을 수 있을지는 카드로 알 수 없어요. 관계에 대한 추측보다 실제 약속과 기록으로 다음 연락을 판단해요.',
+      focus: '빌려준 금액과 갚기로 한 약속',
+      act: '오늘 ' + money + ' 빌려준 기록과 기존 상환 약속을 확인하고, 상환 예정일을 묻는 짧은 메시지를 한 번만 준비해요.'
+    };
+    var thirdParty = {
+      id: 'third-party-debt', label: '지인 사이 채무 상담',
+      answer: '빌려준 사람도 빌린 사람도 내가 아닌, 친구분이 겪는 돈 문제를 곁에서 지켜보는 상황이네요. 이 돈은 내 쪽 채무가 아니니 위로는 친구분의 입장에서 해 주세요.',
+      focus: '친구분이 겪는 어려움과 내가 도와줄 수 있는 범위',
+      act: '오늘 친구분이 겪고 있는 일을 끝까지 들어 주고, 해결책을 먼저 주기보다 마음을 알아주는 말 한마디를 건네요. 대신 책임져 달라는 부탁에는 바로 답하지 말고 내 형편을 먼저 확인해요.'
+    };
+    var unclear = {
+      id: 'debt-unclear', label: '채무 방향 확인',
+      answer: '돈을 빌려주고받은 일에 대한 고민이군요. 누가 누구에게 빌려준 돈인지에 따라 조언이 달라져요. 내가 갚을 돈인지, 상대가 갚을 돈인지부터 알려 주시면 더 정확하게 볼 수 있어요.',
+      focus: '누가 빌려준 사람이고 누가 갚을 사람인지',
+      act: '오늘 누가 누구에게 얼마를 빌려줬고, 언제 갚기로 했는지 한 줄로 적어 보세요. 방향이 정해지면 그다음에 확인할 일을 정해요.'
+    };
+
+    if (f.otherAsksMe || f.lendFutureSpeaker) return loanRequest;
+    if (f.lendFutureOtherToMe || f.speakerAsksBorrow || f.futureBorrowSpeaker) return borrowRequest;
+    if (f.bothWays) return unclear;
+    if (f.repayBySpeaker && !f.lendPastSpeaker) return repayment;
+    var speakerDebtor = f.borrowPastSpeaker || f.lendPastOtherToMe || f.oweSpeaker || f.repayBySpeaker || owedBy === 'speaker';
+    var otherDebtor = f.lendPastSpeaker || f.borrowPastOther || f.borrowedByOther || f.oweOther || f.repayByOther || f.recover || owedBy === 'other';
+    if (f.thirdParty && !speakerDebtor && !otherDebtor) return thirdParty;
+    if (speakerDebtor && otherDebtor) return unclear;
+    if (speakerDebtor) return repayment;
+    if (otherDebtor) return recovery;
+    if (f.thirdParty) return thirdParty;
+    if (f.ambiguous) return unclear;
+    return null;
+  }
+
   function situationFor(question) {
     var q = String(question || '').replace(/\s+/g,' ').trim();
     var amount = (q.match(/\d[\d,]*(?:\.\d+)?\s*(?:억\s*원?|만\s*원?|천\s*원|원|%|퍼센트)/) || [])[0];
-    var time = (q.match(/(?:\d+\s*(?:시간|일|주|개월|달|년)\s*(?:째|동안|전|후)?|이번\s*주|다음\s*주|내일|모레|오늘)/) || [])[0];
+    var time = (q.match(/(?:사흘|나흘|이틀|하루|닷새|엿새|이레|여드레|아흐레|열흘|보름|반나절|한\s*달|두\s*달|세\s*달|석\s*달|넉\s*달|한\s*주일|두\s*주일|일주일|며칠)(?:째|간|동안|전|후|만에|째로)?|\d+\s*(?:시간|일|주|개월|달|년)\s*(?:째|동안|전|후)?|이번\s*주|다음\s*주|내일|모레|오늘/) || [])[0];
     var money = amount ? '금액(' + amount.trim() + ')을' : '그 금액을';
     var when = time ? '질문에 적은 ' + time.trim() + ' 일정을' : '준비 시간을';
-    var asksLoan = /빌려\s*(?:달|달라|달라고|달래)|빌려\s*줄까|빌려\s*줘야|빌려\s*줘도|빌려\s*주면/.test(q);
-    // v21 방향 판정(브룩스 v20 독립 검수 12개 채무 보강):
-    //   '갚을 수 없/못 갚/갚기 힘들'만으로 방향을 정하지 않고, 실제 대여·상환 주체를 본다.
-    //   남이 나에게 빌려줌 → 내가 갚을 돈(debt-repayment) / 내가 빌려줌·남이 빌려감 → 내가 돌려받을 돈(loan-recovery).
-    var moneyRelated = /돈|만원|금액|빌려|빌린|빌렸|빌릴|빌리|갚|상환|이체|빚/.test(q);
-    var person = '(?:친구|남|형|동생|누나|언니|오빠|부모님|엄마|아빠|지인|동료|가족|사람|삼촌|이모|고모|선배|후배|동창|사촌|이웃|남편|아내|와이프|신랑|애인|남자친구|여자친구|그\\s*사람|걔|쟤)';
-    var toMe = '(?:나한테|내게|저한테|제게|나에게|저에게)';
-    // (1) 남이 나에게 빌려줌: '친구가 제게 빌려준 돈을 갚아야 해요' → 내가 갚을 돈
-    var lentToMe = new RegExp(person + '\\s*(?:이|가)\\s*[^.!?]{0,15}?' + toMe + '\\s*[^.!?]{0,14}?\\s*빌려\\s*(?:줬|준|주었|주셨|주셔|줘|주|줌)').test(q)
-      || new RegExp(person + '\\s*(?:이|가)\\s*[^.!?]{0,12}?빌려\\s*(?:줬|준|주었|주셨|주셔|줘|주|줌)').test(q);
-    // (2) 내가 빌려줌 / 남이 내게서 빌려감 → 내가 돌려받을 돈
-    var iLentOut = /(?:빌려\s*(?:줬|준|주었|주셨|줄|줄까|줘|주|놓))|빌려줬|빌려준|빌려주었|빌려줄|빌려줄까|빌려줘/.test(q);
-    var tookFromMe = /(?:빌려\s*(?:간|갔|가고|가서|감|가버|갖)|빌려간|빌려갔)/.test(q);
-    var personBorrowed = new RegExp(person + '\\s*(?:이|가)\\s*(?:' + toMe + ')?\\s*[^.!?]{0,16}?\\s*(?:빌려\\s*(?:간|갔|가고|가서|감|가버|갖)|빌렸|빌린|빌려\\s*썼|빌려\\s*씀)').test(q);
-    // (3) 내가 빌림(이미 빌렸거나 빌리려고 함) → 내가 갚을 돈
-    var iBorrowed = new RegExp('(?:내가|제가|나는|난|저는)\\s*[^.!?]{0,18}?(?:에게|한테|께)\\s*[^.!?]{0,16}?\\s*빌(?:렸|린|려\\s*썼|려\\s*쓴|리려|려고|려던|려는|려서|려\\s*했|려\\s*할|려\\s*함)').test(q)
-      || new RegExp('(?:에게|한테|께)\\s*(?:돈을?|\\d[\\d,]*\\s*(?:만|천)?\\s*원?)?\\s*(?:을|를)?\\s*(?:좀\\s*)?빌(?:렸|린|리려고|리려던|리려는|려고|려던|려는|려\\s*썼|려\\s*쓴|려\\s*했)').test(q)
-      || /(?:빌린\s*(?:돈|금액|빚)|빌려\s*(?:쓴|썼|쓰))/.test(q);
-    // (4) 내가 갚아야 하는 입장(명시적)
-    var iMustRepay = /(?:내가|제가|나는|난|저는)\s*[^.!?]{0,14}?갚(?:아야|어야|을|기로)/.test(q)
-      || /(?:에게|한테|께)\s*(?:돈을?)?\s*(?:을|를)?\s*갚(?:아야|어야|을|기로)/.test(q);
-    var otherAsksMe = /(?:나에게|나한테|내게|저에게|저한테|제게)\s*(?:돈을?\s*|\d[\d,]*\s*(?:만|천)?\s*원?\s*)?(?:좀\s*)?빌려\s*(?:달|달라|달라고|달래|줘|줄래|줄\s*수|주실)/.test(q)
-      || /(?:^|[\s,.!?])(?:[가-힣]{1,6})(?:이|가)\s*(?:나에게|나한테|내게|저에게|저한테|제게)?\s*(?:돈을?\s*|\d[\d,]*\s*(?:만|천)?\s*원?\s*)?(?:좀\s*)?빌려\s*(?:달|달라|달라고|달래)/.test(q);
-    var iBorrow = /(?:에게|한테|께)\s*(?:돈을?\s*|\d[\d,]*\s*(?:만|천)?\s*원?\s*)?(?:좀\s*)?빌려\s*(?:도|야\s*(?:할까|되|하)|볼까|달라고\s*(?:해야|할까|해도|해\s*볼까))/.test(q)
-      || /(?:에게|한테|께)\s*(?:돈을?\s*|\d[\d,]*\s*(?:만|천)?\s*원?\s*)?(?:좀\s*)?빌릴까/.test(q)
-      || /(?:내가|제가)\s*[^.!?]{0,15}빌(?:려도|려야|릴까|리는)/.test(q)
-      || /돈(?:을)?\s*빌(?:려도|려야|릴까|리는\s*게|려\s*달라고\s*(?:해야|할까|해도))/.test(q);
-    // v21: 결정·부탁 질문을 먼저 본다(방향 판정보다 우선).
-    if (otherAsksMe && /돈|만원|금액|빌려/.test(q)) return {
-      id:'loan-request', label:'돈을 빌려 달라는 부탁',
-      answer:'빌려줄지 고민이라면 관계를 지키는 것과 내 생활비를 지키는 것을 분리해서 판단하는 게 좋아요. 빌려주기 전에는 내 기준부터 정해 두세요.',
-      focus:'금액과 상환 조건, 내 생활비',
-      act:'오늘 ' + money + ' 돌려받지 못해도 생활에 지장이 없는지 먼저 확인해요. 어렵다면 정중히 거절하고, 가능하더라도 상환 날짜와 방법을 먼저 합의해요.'
-    };
-    if (iBorrow) return {
-      id:'borrow-request', label:'돈을 빌릴지 고민',
-      answer:'새로 돈을 빌릴지 고민이라면 지금 필요한 금액뿐 아니라 갚을 능력과 기한을 먼저 확인하는 것이 좋아요. 상대에게 부담을 줄 수 있으니 거절할 여지도 남겨 두세요.',
-      focus:'필요한 금액과 감당할 상환 조건',
-      act:'오늘 ' + money + ' 어디에 써야 하는지, 언제 어떻게 갚을 수 있는지 적어 봐요. 상환이 불확실하면 추가 차입 전에 다른 선택지나 공식 지원 상담을 확인해요.'
-    };
-    if (asksLoan && /돈|만원|금액|친구|지인|빌려/.test(q)) return {
-      id:'loan-request', label:'돈을 빌려 달라는 부탁',
-      answer:'빌려줄지 고민이라면 관계를 지키는 것과 내 생활비를 지키는 것을 분리해서 판단하는 게 좋아요. 빌려주기 전에는 내 기준부터 정해 두세요.',
-      focus:'금액과 상환 조건, 내 생활비',
-      act:'오늘 ' + money + ' 돌려받지 못해도 생활에 지장이 없는지 먼저 확인해요. 어렵다면 정중히 거절하고, 가능하더라도 상환 날짜와 방법을 먼저 합의해요.'
-    };
-    // v21 방향 확정: 남이 나에게 빌려줌·내가 갚아야 함·내가 빌림 → 상환 / 내가 빌려줌·남이 빌려감 → 회수.
-    if (moneyRelated && (lentToMe || (iMustRepay && !iLentOut && !tookFromMe) || (personBorrowed && iMustRepay) || (iBorrowed && !iLentOut && !tookFromMe && !personBorrowed))) return {
-      id:'debt-repayment', label:'빌린 돈 갚기·상환',
-      answer:'내가 빌린 돈을 갚아야 하는 상황이군요. 갚을 수 있을지는 카드로 알 수 없어요. 지금은 막연한 걱정보다 실제 금액과 갚을 수 있는 날짜를 정리해 상대와 솔직하게 상환 계획을 세우는 게 도움이 돼요.',
-      focus:'빌린 금액과 갚을 수 있는 날짜, 한 달 지출',
-      act:'오늘 ' + money + ' 언제 들어오고 언제까지 갚을 수 있는지 적어 봐요. 한 번에 어려우면 일부씩 나눠 갚는 상환 일정을 먼저 제안하고, 이자 조건과 줄일 수 있는 지출을 함께 확인해요.'
-    };
-    if (moneyRelated && (iLentOut || tookFromMe || personBorrowed)) return {
-      id:'loan-recovery', label:'빌려준 돈의 회수', answer:'돈을 돌려받을 수 있을지는 카드로 알 수 없어요. 관계에 대한 추측보다 실제 약속과 기록으로 다음 연락을 판단해요.',
-      focus:'빌려준 금액과 갚기로 한 약속', act:'오늘 ' + money + ' 빌려준 기록과 기존 상환 약속을 확인하고, 상환 예정일을 묻는 짧은 메시지를 한 번만 준비해요.'
+    var debtReading = debtReadingFor(q, money);
+    if (debtReading) return debtReading;
+    if (/창업|사업|가게|매장|스타트업|프랜차이즈/.test(q) && !/동업|파트너|지분|출자|제안|같이|함께|공동|계약|사업자|법인/.test(q)) return {
+      id:'startup-solo', label:'창업 준비',
+      answer:'창업을 준비하는 상황이군요. 잘될지 여부는 카드로 단정할 수 없어요. 혼자 시작하는 창업이라면 초기 비용과 손익분기점을 숫자로 확인해 보는 게 도움이 돼요.',
+      focus:'초기 비용과 손익분기점, 버틸 수 있는 기간',
+      act:'오늘 ' + when + ' 고려해 창업 초기 비용과 앞으로 6개월 생활비·운영비를 숫자로 적고, 손익분기점이 언제쯤 오는지 계산해 봐요. 지금 바로 팔 수 있는 상품이나 고객 한 명을 먼저 정해 보세요.'
     };
     if (/연봉|월급|급여/.test(q) && /협상|인상|오퍼|제안|올려|높|야근|이직|조건/.test(q)) return {
       id:'salary-choice', label:'연봉과 근무 조건', answer:'연봉만 비교해서 결정하기보다 실제 근무시간과 맡을 역할까지 함께 따져야 해요. 높은 급여 자체가 좋은 선택을 보장하지는 않아요.',
@@ -1446,8 +1585,8 @@
       focus:'연락 목적과 상대의 경계', act:'오늘 연락하려는 이유와 달라진 점을 각각 한 줄로 적고, 상대가 연락을 원하지 않았는지 확인해요. 그런 요청이 있다면 존중해요.'
     };
     if (/연락|답장|읽씹|카톡|문자|소식/.test(q) && /없|늦|안\s*(?:오|와|온|왔|해|하)|끊|두절|잠수|기다|째|동안/.test(q)) return {
-      id:'contact-delay', label:'연락과 답장 기다리기', answer:'답장이 없다는 사실만으로 상대가 어떤 마음인지 판단할 수는 없어요. 기다리는 동안 확인 가능한 사실과 내 불안을 분리해 봐요.',
-      focus:'실제 연락 간격과 내가 편한 경계', act:'오늘 ' + (time ? time.trim()+' 연락 상황을 돌아보고, ' : '') + '이미 연락했다면 재촉하지 말고 다음 확인 시간을 정해요. 아직 안부를 묻지 않았고 상대가 원치 않는 상황이 아니라면 짧게 한 번만 물어봐요.'
+      id:'contact-delay', label:'연락과 답장 기다리기', answer:(time ? time.trim() + ' 답장이 없다는 사실만으로' : '답장이 없다는 사실만으로') + ' 상대가 어떤 마음인지 판단할 수는 없어요. 기다리는 동안 확인 가능한 사실과 내 불안을 분리해 봐요.',
+      focus:'실제 연락 간격' + (time ? '과 ' + time.trim() + ' 기간' : '') + '과 내가 편한 경계', act:'오늘 ' + (time ? time.trim()+' 연락 상황을 돌아보고, ' : '') + '이미 연락했다면 재촉하지 말고 다음 확인 시간을 정해요. 아직 안부를 묻지 않았고 상대가 원치 않는 상황이 아니라면 짧게 한 번만 물어봐요.'
     };
     if (/성과|공로|아이디어|제안/.test(q) && /가로채|빼앗|가져갔|자기\s*(?:것|걸|거|게)|뺏|인정\s*안|무시/.test(q)) return {
       id:'work-credit', label:'직장 성과와 인정', answer:'억울한 느낌과 실제로 누가 무엇을 했는지를 분리해야 해요. 상대의 의도를 단정하지 말고 본인의 기여가 확인되는 근거를 준비해요.',

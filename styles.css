@@ -1305,6 +1305,33 @@ input[type="checkbox"] { accent-color: var(--gold); }
 /* 결제는 큰 버튼 하나만 */
 .gate-cta { display: flex; width: 100%; padding: 15px 20px; font-size: 16px; }
 .gate-cta .price { color: inherit; font-family: inherit; font-size: 1.05em; font-weight: 800; }
+.gate-won { margin: 10px 0 0; text-align: center; font-size: 13px; line-height: 1.6; color: #d3cce0; word-break: keep-all; }
+.gate-won strong { color: var(--gold-bright); font-weight: 700; }
+.gate-assure {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--line-soft);
+}
+.gate-assure li {
+  position: relative;
+  margin: 0 0 5px;
+  padding-left: 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  word-break: keep-all;
+}
+.gate-assure li:last-child { margin-bottom: 0; }
+.gate-assure li::before { content: "·"; position: absolute; left: 0; top: 0; color: var(--gold); font-weight: 700; }
+.gate-assure a {
+  color: var(--gold-bright);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.gate-assure a:hover { color: var(--ink); }
 .gate-code { margin-top: 14px; }
 .gate-code summary {
   cursor: pointer;

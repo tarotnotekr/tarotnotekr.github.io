@@ -8,7 +8,7 @@
      ③ 429: 분당(rate_limit) / 일일(quota_exceeded) / 불명(limit_unknown → 일시 안내) 구분
      ④ 앞면 보조 문구를 "맞춤 풀이를 위해 적은 고민 내용을 AI 서비스에 전달합니다"로 다듬음(보이는 글 Gemini/제미나이/외부 AI 0건, 접힌 고지 유지)
      ⑤ 창업 질문의 동업 추측 제거(startup-solo) · '사흘째' 같은 토박이 기간 표현 반영
-     ⑥ ?v=22 캐시 버스터 8곳
+     ⑥ ?v=23 캐시 버스터 8곳
    실제 네트워크 없음. */
 'use strict';
 
@@ -50,9 +50,9 @@ function loadNode(fetchImpl) {
   assert(read('app.js').includes('잠시 뒤 다시 열려요 (지금은 기본 풀이로 보여드려요)'), 'app.js has rate-limit wording');
   assert(read('app.js').includes('오늘 무료 정밀 풀이 한도가 마감됐어요 · 내일 다시 열려요 (지금은 기본 풀이로 보여드려요)'), 'app.js has daily sold-out wording');
   for (const a of ['styles.css', 'config.js', 'data/samples.js', 'data/cards.js', 'engine.js', 'ai.js', 'metrics.js', 'app.js']) {
-    assert(html.includes(`${a}?v=22`), `${a}?v=22`);
+    assert(html.includes(`${a}?v=23`), `${a}?v=23`);
   }
-  assert(!/\?v=21/.test(html), 'no leftover ?v=21');
+  assert(!/\?v=22/.test(html), 'no leftover ?v=22');
 
   const c = loadNode();
   const E = c.TarotEngine;
@@ -308,5 +308,5 @@ function loadNode(fetchImpl) {
     ' combos (opposite wording 0) ' + JSON.stringify(perBucket) +
     '; safety ON ' + SAFE_ON.length + ' / OFF ' + SAFE_OFF.length + ' + complex ' + COMPLEX.length +
     ' (v22 emergency 3 detected, metaphor false-positive removed); 429 rate/daily/unknown 9 cases;' +
-    ' consent copy v22 + visible Gemini/외부AI 0 + folded disclosure kept; startup-solo (no 동업 guess) + 사흘째 time; ?v=22 8 assets. Zero real network.');
+    ' consent copy v22 + visible Gemini/외부AI 0 + folded disclosure kept; startup-solo (no 동업 guess) + 사흘째 time; ?v=23 8 assets. Zero real network.');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

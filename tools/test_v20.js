@@ -5,7 +5,7 @@
    - 동의 카드 제목·보조 설명이 v21 문구와 정확히 일치
    - 결과 화면 문구(ai.js providerLabel · app.js 안내문 · 폴백 배지)에 Gemini 0건
    - 하루 한도(429 / quota_exceeded / resource_exhausted) → 솔드아웃 문구, 분당 제한 → '잠시 뒤 다시 열려요', 일시 오류 → 일반 안내
-   - ?v=22 캐시 버스터 8곳
+   - ?v=23 캐시 버스터 8곳
    실제 네트워크 없음. */
 'use strict';
 
@@ -46,12 +46,12 @@ const TEMP = '지금은 정밀 맞춤 풀이가 잠시 어려워 기기 안 자�
   assert(visible.includes('‘내 고민 정밀 풀이 받기’를 켜면'), 'deep notice refers to new label');
   assert(visible.includes('‘내 고민 정밀 풀이 받기’를 켠 경우에만'), 'footer refers to new label');
 
-  /* 2. ?v=22 캐시 버스터 8곳 */
+  /* 2. ?v=23 캐시 버스터 8곳 */
   const assets = ['styles.css', 'config.js', 'data/samples.js', 'data/cards.js', 'engine.js', 'ai.js', 'metrics.js', 'app.js'];
   for (const a of assets) {
-    assert(html.includes(`${a}?v=22`), `${a}?v=22`);
+    assert(html.includes(`${a}?v=23`), `${a}?v=23`);
   }
-  assert(!/\?v=21/.test(html), 'no leftover ?v=21');
+  assert(!/\?v=22/.test(html), 'no leftover ?v=22');
 
   /* 3. 스크립트 문자열에 Gemini/제미나이 0건 (화면 삽입 문구) */
   const stringRx = /(['"`])(?:(?!\1)[^\\]|\\.)*\1/g;
@@ -143,5 +143,5 @@ const TEMP = '지금은 정밀 맞춤 풀이가 잠시 어려워 기기 안 자�
   r = await AI.requestDeepViaProxy(input, { retryDelayMs: 0 });
   assert.equal(r.fallbackReason, 'quota_exceeded'); assert.equal(r.attempts, 1); assert.equal(fetches - f0, 1, 'deep 429 not retried');
 
-  console.log('PASS: v21 front copy hides Gemini/제미나이/외부 AI (visible 0, folded legal disclosure kept), consent title/sub exact ×2, ?v=22 8 assets, providerLabel 정밀 맞춤 풀이, 429 rate_limit vs quota_exceeded vs daily_limit split, quota reasons no-retry → sold-out wording, temporary 503 retry-once → generic wording. Zero real network.');
+  console.log('PASS: v21 front copy hides Gemini/제미나이/외부 AI (visible 0, folded legal disclosure kept), consent title/sub exact ×2, ?v=23 8 assets, providerLabel 정밀 맞춤 풀이, 429 rate_limit vs quota_exceeded vs daily_limit split, quota reasons no-retry → sold-out wording, temporary 503 retry-once → generic wording. Zero real network.');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

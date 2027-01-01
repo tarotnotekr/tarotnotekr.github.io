@@ -7,7 +7,7 @@
    - 브룩스 v20 독립 검수 안전 21/21 (긴급 3 누락 보강, 일반 5 오탐 제거) + 복합 문장 실제 증상 차단 유지
    - 429 분당 제한(rate_limit) vs 일일 한도 마감(quota_exceeded) 분류
    - 앞면 동의 카드 보조 문구 v21 · '외부 AI'/'Gemini'/'제미나이' 보이는 글 0건 · 접힌 법적 고지 그대로
-   - ?v=22 캐시 버스터 8곳
+   - ?v=23 캐시 버스터 8곳
    실제 네트워크 없음. */
 'use strict';
 
@@ -46,9 +46,9 @@ function loadNode(fetchImpl) {
   assert.equal(html.split(SUB).length - 1, 2, 'v21 consent sub line in both free and deep');
   assert(!visible.includes('켜 두면 적은 고민에 맞춘 정밀 풀이를 받아요'), 'old v20 sub line gone');
   for (const a of ['styles.css', 'config.js', 'data/samples.js', 'data/cards.js', 'engine.js', 'ai.js', 'metrics.js', 'app.js']) {
-    assert(html.includes(`${a}?v=22`), `${a}?v=22`);
+    assert(html.includes(`${a}?v=23`), `${a}?v=23`);
   }
-  assert(!/\?v=20/.test(html), 'no leftover ?v=20');
+  assert(!/\?v=22/.test(html), 'no leftover ?v=22');
   assert(read('app.js').includes('잠시 뒤 다시 열려요 (지금은 기본 풀이로 보여드려요)'), 'app.js has rate-limit wording');
   assert(read('app.js').includes('오늘 무료 정밀 풀이 한도가 마감됐어요 · 내일 다시 열려요 (지금은 기본 풀이로 보여드려요)'), 'app.js has daily sold-out wording');
 
@@ -200,5 +200,5 @@ function loadNode(fetchImpl) {
 
   console.log('PASS: v21 debt direction BROOKS ' + DEBT12.length + ' questions × 22 cards = ' + debtCombos +
     ' combos (opposite 0); safety 21/21 (' + safetyPass + ') + complex ' + COMPLEX.length +
-    '; 429 rate_limit vs quota_exceeded split 10 cases; consent copy v21 + visible 외부AI/Gemini 0 + folded disclosure kept; ?v=22 8 assets. Zero real network.');
+    '; 429 rate_limit vs quota_exceeded split 10 cases; consent copy v21 + visible 외부AI/Gemini 0 + folded disclosure kept; ?v=23 8 assets. Zero real network.');
 })().catch((e) => { console.error(e); process.exitCode = 1; });
